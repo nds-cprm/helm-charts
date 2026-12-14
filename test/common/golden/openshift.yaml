@@ -285,8 +285,8 @@ metadata:
   name: "ci-fixture-test-connection"
   labels:
     helm.sh/chart: fixture-0.0.0
-    app.kubernetes.io/name: fixture
     app.kubernetes.io/instance: ci
+    app.kubernetes.io/component: test
     app.kubernetes.io/version: "1.0.0"
     app.kubernetes.io/managed-by: Helm
   annotations:
@@ -307,4 +307,35 @@ spec:
         readOnlyRootFilesystem: true
       command: ['wget']
       args: ['-q', '-O', '/dev/null', 'ci-fixture:8080']
+  restartPolicy: Never
+---
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: "ci-fixture-worker-test-connection"
+  labels:
+    helm.sh/chart: fixture-0.0.0
+    app.kubernetes.io/instance: ci
+    app.kubernetes.io/component: worker-test
+    app.kubernetes.io/version: "1.0.0"
+    app.kubernetes.io/managed-by: Helm
+  annotations:
+    "helm.sh/hook": test
+spec:
+  securityContext:
+    runAsNonRoot: true
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+    - name: wget
+      image: docker.io/library/busybox:1.38
+      securityContext:
+        allowPrivilegeEscalation: false
+        capabilities:
+          drop:
+          - ALL
+        readOnlyRootFilesystem: true
+      command: ['wget']
+      args: ['-q', '-O', '/dev/null', 'ci-fixture-worker:9000']
   restartPolicy: Never

@@ -137,8 +137,8 @@ metadata:
   name: "ci-fixture-test-connection"
   labels:
     helm.sh/chart: fixture-0.0.0
-    app.kubernetes.io/name: fixture
     app.kubernetes.io/instance: ci
+    app.kubernetes.io/component: test
     app.kubernetes.io/version: "1.0.0"
     app.kubernetes.io/managed-by: Helm
   annotations:

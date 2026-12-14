@@ -58,4 +58,6 @@ spec:
 {{ include "common.ingress" $w }}
 ---
 {{ include "common.pdb" $w }}
+---
+{{ include "common.testConnection" $w }}
 {{- end }}

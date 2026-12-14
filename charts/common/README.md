@@ -195,10 +195,13 @@ O template do chart fica com uma linha, por exemplo `{{- include "common.service
 | `common.pdb` | `pdb.{enabled,minAvailable,maxUnavailable,unhealthyPodEvictionPolicy}`; sem limites usa `maxUnavailable: 1`; falha se `minAvailable` >= réplicas fixas | — |
 | `common.testConnection` | `service.port` | `port`, `path`, `image` |
 
+O pod de teste não leva `app.kubernetes.io/name`, para não casar com o selector do Service e do PDB (senão viraria endpoint do Service durante o teste). Em vez disso, usa `app.kubernetes.io/component: test`, ou `<componente>-test`.
+
 ## Regras de evolução
 
 - **Toda mudança passa pelo teste de saída de referência** em [test/common](../../test/common/README.md). Helper novo precisa ser usado no `fixture/` e, se tiver modos novos, ganhar um cenário.
 
 - **Só mudanças aditivas.** O chart pai e os subcharts compartilham o mesmo espaço de nomes de `define`. Se o geoserver e o nginx embutirem versões diferentes da `common`, uma sobrescreve a outra. Para mudar o comportamento de um helper, crie um helper novo.
 - **Nunca altere `common.labels.matchLabels`.** Isso quebra o `helm upgrade` de releases existentes.
+- **Versão (SemVer, a partir da 1.0.0):** helper ou parâmetro novo sobe o minor; correção que não muda a saída para quem já usa sobe o patch. Remover ou mudar a saída de um helper quebraria os charts que dependem dele, então isso não deve acontecer (ver a regra das mudanças aditivas).
 - Ao migrar um chart, compare a renderização antes e depois: o resultado deve ser idêntico.

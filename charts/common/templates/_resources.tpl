@@ -193,18 +193,29 @@ Pod de teste do "helm test": faz um wget no Service.
 Parâmetros opcionais (dict): port (padrão <values>.service.port),
 path (padrão ""), image (padrão "docker.io/library/busybox:1.38").
 Roda como não-root (UID 65534 fora do OpenShift) e com filesystem somente leitura.
+Labels: não leva app.kubernetes.io/name, para não casar com o selector do
+Service, do PDB e do Deployment (senão o pod de teste viraria endpoint do
+Service durante o teste); usa app.kubernetes.io/component: test (ou
+<componente>-test).
 */}}
 {{- define "common.testConnection" -}}
 {{- $root := . }}{{- $values := dict }}{{- $params := dict }}
 {{- if hasKey . "context" }}{{- $root = .context }}{{- $values = get . "values" | default $root.Values }}{{- $params = . }}{{- else }}{{- $values = .Values }}{{- end -}}
 {{- $fullName := include "common.names.fullname" . }}
-{{- $port := $params.port | default ($values.service | default dict).port -}}
+{{- $port := $params.port | default ($values.service | default dict).port }}
+{{- $component := get $params "component" | default "" -}}
 apiVersion: v1
 kind: Pod
 metadata:
   name: "{{ $fullName }}-test-connection"
   labels:
-    {{- include "common.labels.standard" . | nindent 4 }}
+    helm.sh/chart: {{ include "common.names.chart" $root }}
+    app.kubernetes.io/instance: {{ $root.Release.Name }}
+    app.kubernetes.io/component: {{ ternary (printf "%s-test" $component) "test" (ne $component "") }}
+    {{- if $root.Chart.AppVersion }}
+    app.kubernetes.io/version: {{ $root.Chart.AppVersion | quote }}
+    {{- end }}
+    app.kubernetes.io/managed-by: {{ $root.Release.Service }}
   annotations:
     "helm.sh/hook": test
 spec:
