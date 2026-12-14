@@ -1,0 +1,10 @@
+# Ingress sem Service do chart (componente ext) e sem servicePort: não há porta
+# para o backend.
+ext:
+  ingress:
+    enabled: true
+    hosts:
+      - host: ext.example.org
+        paths:
+          - path: /
+            serviceName: servico-externo

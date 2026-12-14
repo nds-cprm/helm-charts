@@ -8,8 +8,8 @@
 # Uma linha "# helm-args: ..." no cenário acrescenta argumentos ao helm template.
 #
 # Uso:
-#   test/common/run.sh            compara; sai com 1 se algo diferir
-#   test/common/run.sh --update   regrava golden/ (revise o diff antes de commitar!)
+#   tests/common/run.sh            compara; sai com 1 se algo diferir
+#   tests/common/run.sh --update   regrava golden/ (revise o diff antes de commitar!)
 set -euo pipefail
 
 dir="$(cd "$(dirname "$0")" && pwd)"

@@ -1,0 +1,1 @@
+Ingress ci-fixture-ext: informe service.port ou servicePort no path "/"

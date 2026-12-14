@@ -1,0 +1,5 @@
+# HPA com maxReplicas menor que minReplicas.
+autoscaling:
+  enabled: true
+  minReplicas: 3
+  maxReplicas: 2

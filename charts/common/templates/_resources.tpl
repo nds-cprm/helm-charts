@@ -61,10 +61,18 @@ Parâmetros opcionais (dict):
 {{- $root := . }}{{- $values := dict }}{{- $params := dict }}
 {{- if hasKey . "context" }}{{- $root = .context }}{{- $values = get . "values" | default $root.Values }}{{- $params = . }}{{- else }}{{- $values = .Values }}{{- end -}}
 {{- $svc := $values.service | default dict }}
-{{- $ports := $params.ports | default (list (dict "name" "http" "port" $svc.port "targetPort" "http" "nodePort" $svc.nodePort)) }}
 {{- $name := include "common.names.fullname" . }}
 {{- if $params.nameSuffix }}
 {{- $name = printf "%s-%s" $name $params.nameSuffix | trunc 63 | trimSuffix "-" }}
+{{- end }}
+{{- $ports := $params.ports }}
+{{- if not $ports }}
+{{- $ports = list (dict "name" "http" "port" (required (printf "Service %s: informe service.port" $name) $svc.port) "targetPort" "http" "nodePort" $svc.nodePort) }}
+{{- end }}
+{{- range $ports }}
+{{- if not .port }}
+{{- fail (printf "Service %s: a porta %q precisa de port" $name (toString (.name | default ""))) }}
+{{- end }}
 {{- end -}}
 apiVersion: v1
 kind: Service
@@ -146,13 +154,21 @@ spec:
 HorizontalPodAutoscaler (autoscaling/v2).
 Values: <values>.autoscaling.{enabled,minReplicas,maxReplicas,
         targetCPUUtilizationPercentage,targetMemoryUtilizationPercentage}.
+minReplicas tem padrão 1; maxReplicas é obrigatório e não pode ser menor que
+minReplicas.
 Parâmetro opcional: kind (padrão "Deployment").
 */}}
 {{- define "common.hpa" -}}
 {{- $root := . }}{{- $values := dict }}{{- $params := dict }}
 {{- if hasKey . "context" }}{{- $root = .context }}{{- $values = get . "values" | default $root.Values }}{{- $params = . }}{{- else }}{{- $values = .Values }}{{- end -}}
 {{- $as := $values.autoscaling | default dict }}
-{{- if $as.enabled -}}
+{{- if $as.enabled }}
+{{- $hpaName := include "common.names.fullname" . }}
+{{- $min := $as.minReplicas | default 1 | int }}
+{{- $max := required (printf "HPA %s: informe autoscaling.maxReplicas" $hpaName) $as.maxReplicas | int }}
+{{- if lt $max $min }}
+{{- fail (printf "HPA %s: autoscaling.maxReplicas (%d) menor que minReplicas (%d)" $hpaName $max $min) }}
+{{- end -}}
 apiVersion: autoscaling/v2
 kind: HorizontalPodAutoscaler
 metadata:
@@ -164,8 +180,8 @@ spec:
     apiVersion: apps/v1
     kind: {{ $params.kind | default "Deployment" }}
     name: {{ include "common.names.fullname" . }}
-  minReplicas: {{ $as.minReplicas }}
-  maxReplicas: {{ $as.maxReplicas }}
+  minReplicas: {{ $min }}
+  maxReplicas: {{ $max }}
   metrics:
     {{- if $as.targetCPUUtilizationPercentage }}
     - type: Resource
@@ -191,6 +207,7 @@ Ingress (networking.k8s.io/v1). annotations, className, hosts e tls (hosts e
 secretName) passam por "tpl".
 Values: <values>.ingress.{enabled,className,annotations,tls,hosts}, onde
   hosts: [{host, paths: [{path, pathType, serviceName, servicePort}]}]
+Host sem paths usa path "/"; path sem "path" também usa "/".
 serviceName/servicePort por path são opcionais: o padrão é o Service do
 componente (fullname) na porta <values>.service.port. servicePort aceita número
 ou nome da porta.
@@ -234,9 +251,12 @@ spec:
     - host: {{ tpl (.host | default "") $root | quote }}
       http:
         paths:
-          {{- range .paths }}
+          {{- range (.paths | default (list (dict "path" "/"))) }}
           {{- $port := .servicePort | default $defaultPort }}
-          - path: {{ .path }}
+          {{- if not $port }}
+          {{- fail (printf "Ingress %s: informe service.port ou servicePort no path %q" $fullName (toString (.path | default "/"))) }}
+          {{- end }}
+          - path: {{ .path | default "/" }}
             pathType: {{ .pathType | default "ImplementationSpecific" }}
             backend:
               service:

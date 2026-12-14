@@ -1,0 +1,3 @@
+# HPA sem maxReplicas.
+autoscaling:
+  enabled: true

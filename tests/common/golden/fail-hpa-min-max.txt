@@ -1,0 +1,1 @@
+HPA ci-fixture: autoscaling.maxReplicas (2) menor que minReplicas (3)

@@ -69,3 +69,8 @@ worker:
   extraContainers: []
   waitFor: {}
   persistence: {}
+
+# Componente "ext": só Ingress, apontando para um Service fora do chart.
+ext:
+  ingress:
+    enabled: false

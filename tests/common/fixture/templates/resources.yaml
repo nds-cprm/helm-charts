@@ -10,3 +10,5 @@
 {{ include "common.pdb" . }}
 ---
 {{ include "common.testConnection" . }}
+---
+{{ include "common.ingress" (dict "context" $ "component" "ext" "values" .Values.ext) }}

@@ -3,8 +3,8 @@
 A `common` é um chart de biblioteca, então não renderiza sozinha. O teste usa o chart `fixture/`, que chama todos os helpers da biblioteca com contexto raiz e com componente em dict. Ele renderiza esse chart com cada cenário de `scenarios/` e compara o resultado, como texto exato, com a saída de referência em `golden/`.
 
 ```bash
-test/common/run.sh            # compara; sai com 1 se algo diferir
-test/common/run.sh --update   # regrava golden/ depois de uma mudança intencional
+tests/common/run.sh            # compara; sai com 1 se algo diferir
+tests/common/run.sh --update   # regrava golden/ depois de uma mudança intencional
 ```
 
 - **`scenarios/<nome>.yaml`:** values do cenário. A referência fica em `golden/<nome>.yaml`, com os manifestos renderizados sem os comentários `# Source:`.

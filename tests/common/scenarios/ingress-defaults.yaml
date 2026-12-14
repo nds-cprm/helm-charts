@@ -1,0 +1,20 @@
+# Defaults: host sem paths -> "/"; path sem "path" -> "/"; HPA sem minReplicas -> 1.
+ingress:
+  enabled: true
+  hosts:
+    - host: a.example.org
+    - host: b.example.org
+      paths:
+        - pathType: Prefix
+autoscaling:
+  enabled: true
+  maxReplicas: 3
+# Ingress para Service externo com servicePort por path.
+ext:
+  ingress:
+    enabled: true
+    hosts:
+      - host: ext.example.org
+        paths:
+          - serviceName: servico-externo
+            servicePort: 443
