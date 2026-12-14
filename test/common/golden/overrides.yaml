@@ -1,5 +1,20 @@
 ---
 apiVersion: v1
+kind: Secret
+metadata:
+  name: ci-web-auth
+  labels:
+    helm.sh/chart: fixture-0.0.0
+    app.kubernetes.io/name: web
+    app.kubernetes.io/instance: ci
+    app.kubernetes.io/version: "1.0.0"
+    app.kubernetes.io/managed-by: Helm
+type: Opaque
+data:
+  api-token: dG9rZW4tMTIz
+  password: Zml4ZWQtcGFzc3dvcmQ=
+---
+apiVersion: v1
 kind: ConfigMap
 metadata:
   name: ci-web-config
@@ -26,6 +41,11 @@ data:
   imageWorker: "example.org/worker:2.0"
   isOpenshift: ""
   adaptSecurityContext: ""
+  secretName: "ci-web-auth"
+  secretNameWorker: "ci-web-worker"
+  secretKeyMapped: "password"
+  generatedLength: "12"
+  generatedDefaultLength: "24"
   tplvalues: "ci-common-test"
 ---
 apiVersion: v1
@@ -69,6 +89,7 @@ spec:
     metadata:
       annotations:
         checksum/configmap: da4c119178b6783a93e52adcde7cb3dc407dde79754fdef6275f65b338515989
+        checksum/secret: 181a506ff4619ddb831ddd6cc584609fa0cf7b38ac0734ccb19abfe3f769df0e
       labels:
         app.kubernetes.io/name: web
         app.kubernetes.io/instance: ci
@@ -92,6 +113,18 @@ spec:
               - NET_BIND_SERVICE
               drop:
               - ALL
+          env:
+            - name: APP_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: ci-web-auth
+                  key: password
+            - name: API_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: ci-web-auth
+                  key: api-token
+                  optional: true
           volumeMounts:
             - name: config
               mountPath: /config

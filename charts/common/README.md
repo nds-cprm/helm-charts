@@ -74,6 +74,45 @@ Os helpers `extra*` retornam só os itens da lista, sem a chave, para que o char
 
 Todos os valores passam por `tpl`. Por exemplo, `secretRef: {name: "{{ .Release.Name }}-secrets"}` funciona.
 
+## Segredos (`existingSecret`)
+
+Contrato de values sugerido para um bloco com segredos:
+
+```yaml
+auth:
+  existingSecret: ""       # Secret já existente (aceita tpl); o chart não cria nenhum
+  existingSecretKeys: {}   # chave lógica -> chave no Secret existente, se forem diferentes
+  password: ""             # usado quando o chart cria o Secret
+```
+
+| Helper | Saída |
+|---|---|
+| `common.secrets.name` | `existingSecret` (com `tpl`) ou `<fullname>[-component][-nameSuffix]` |
+| `common.secrets.key` | chave mapeada em `existingSecretKeys` ou a própria chave |
+| `common.secrets.value` | valor informado; senão, o já existente no cluster (`lookup`); senão, gerado (`generate: true`); senão, erro |
+| `common.secret` | Secret completo (`entries`: lista de `{key, value, generate, length, description}`, mais `keep`); não gera nada com `existingSecret` |
+| `common.secrets.envVar` | item de `env` com `secretKeyRef` (`optional` opcional) |
+
+```yaml
+# templates/secret.yaml
+{{- include "common.secret" (dict "context" $ "nameSuffix" "auth"
+      "existingSecret" .Values.auth.existingSecret
+      "entries" (list (dict "key" "password" "value" .Values.auth.password "generate" true))) }}
+
+# no container
+{{- $secret := include "common.secrets.name" (dict "context" $ "nameSuffix" "auth" "existingSecret" .Values.auth.existingSecret) }}
+{{- $key := include "common.secrets.key" (dict "key" "password" "existingSecret" .Values.auth.existingSecret "existingSecretKeys" .Values.auth.existingSecretKeys) }}
+env:
+  {{- include "common.secrets.envVar" (dict "name" "DB_PASSWORD" "secretName" $secret "key" $key) | nindent 2 }}
+```
+
+**Geração automática e GitOps.** A senha gerada é preservada entre upgrades porque o helper lê o Secret atual do cluster com `lookup`. Fora do cluster (`helm template`, Argo CD), o `lookup` retorna vazio e uma senha nova seria gerada a cada renderização. Por isso:
+
+- a geração só acontece com `generate: true`, decidido pelo chart para cada chave;
+- em GitOps, use `existingSecret` (com Sealed Secrets, External Secrets etc.) ou informe os valores.
+
+Com `keep: true`, o Secret sobrevive ao `helm uninstall`, o que é útil para senhas geradas de bancos de dados. Alterações num `existingSecret` não disparam rollout, porque o checksum só enxerga templates do chart.
+
 ## Rollout quando a configuração muda
 
 Use `common.annotations.checksum` no template do Pod, no lugar do antigo `rollme: {{ randAlphaNum 5 }}`, que reiniciava os pods a cada upgrade:

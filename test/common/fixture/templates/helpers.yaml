@@ -13,4 +13,10 @@ data:
   imageWorker: {{ include "common.images.image" (dict "context" $ "values" .Values.worker) | quote }}
   isOpenshift: {{ include "common.compatibility.isOpenshift" . | quote }}
   adaptSecurityContext: {{ include "common.compatibility.adaptSecurityContext" . | quote }}
+  secretName: {{ include "common.secrets.name" (dict "context" $ "nameSuffix" "auth" "existingSecret" .Values.auth.existingSecret) | quote }}
+  secretNameWorker: {{ include "common.secrets.name" (dict "context" $ "component" "worker") | quote }}
+  secretKeyMapped: {{ include "common.secrets.key" (dict "key" "password" "existingSecret" .Values.auth.existingSecret "existingSecretKeys" .Values.auth.existingSecretKeys) | quote }}
+  {{- /* a senha gerada é aleatória: confere-se só o tamanho */}}
+  generatedLength: {{ include "common.secrets.value" (dict "context" $ "secretName" "nao-existe" "key" "k" "generate" true "length" 12) | len | quote }}
+  generatedDefaultLength: {{ include "common.secrets.value" (dict "context" $ "secretName" "nao-existe" "key" "k" "generate" true) | len | quote }}
   tplvalues: {{ include "common.tplvalues.render" (dict "value" "{{ .Release.Name }}-{{ .Release.Namespace }}" "context" $) | quote }}

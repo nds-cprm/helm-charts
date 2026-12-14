@@ -51,6 +51,21 @@ metadata:
 automountServiceAccountToken: false
 ---
 apiVersion: v1
+kind: Secret
+metadata:
+  name: full-auth
+  labels:
+    helm.sh/chart: fixture-0.0.0
+    app.kubernetes.io/name: fixture
+    app.kubernetes.io/instance: ci
+    app.kubernetes.io/version: "1.0.0"
+    app.kubernetes.io/managed-by: Helm
+type: Opaque
+data:
+  api-token: dG9rZW4tMTIz
+  password: Zml4ZWQtcGFzc3dvcmQ=
+---
+apiVersion: v1
 kind: ConfigMap
 metadata:
   name: full-config
@@ -77,6 +92,11 @@ data:
   imageWorker: "example.org/worker:2.0"
   isOpenshift: ""
   adaptSecurityContext: ""
+  secretName: "full-auth"
+  secretNameWorker: "full-worker"
+  secretKeyMapped: "password"
+  generatedLength: "12"
+  generatedDefaultLength: "24"
   tplvalues: "ci-common-test"
 ---
 apiVersion: v1
@@ -172,6 +192,7 @@ spec:
     metadata:
       annotations:
         checksum/configmap: b6f94f3fd6f7b25c024e30633e423ef83ef468442268e4155160937297d5d64d
+        checksum/secret: 53ed158db332db839b56ae5827c53c7a76dade4b63246c0a2bbd16ec151ad4c7
         example.org/note: "true"
       labels:
         app.kubernetes.io/name: fixture
@@ -207,6 +228,17 @@ spec:
               - ALL
             readOnlyRootFilesystem: true
           env:
+            - name: APP_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: full-auth
+                  key: password
+            - name: API_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: full-auth
+                  key: api-token
+                  optional: true
             - name: NUMBER
               value: "4"
             - name: FROM_SECRET

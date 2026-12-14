@@ -32,6 +32,13 @@ tolerations: []
 affinity: {}
 config:
   message: hello
+auth:
+  existingSecret: ""
+  existingSecretKeys: {}
+  keep: false
+  password: fixed-password
+  apiToken: token-123
+  generateToken: false
 
 # Componente "worker": exercita os helpers com contexto em dict.
 worker:

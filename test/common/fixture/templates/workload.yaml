@@ -1,4 +1,6 @@
 {{- /* Deployment com contexto raiz: todos os helpers de pod e container */ -}}
+{{- $auth := .Values.auth }}
+{{- $secretName := include "common.secrets.name" (dict "context" $ "nameSuffix" "auth" "existingSecret" $auth.existingSecret) }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -15,7 +17,7 @@ spec:
   template:
     metadata:
       annotations:
-        {{- include "common.annotations.checksum" (dict "context" $ "files" (list "configmap.yaml")) | nindent 8 }}
+        {{- include "common.annotations.checksum" (dict "context" $ "files" (list "configmap.yaml" "secret.yaml")) | nindent 8 }}
         {{- with .Values.podAnnotations }}
         {{- toYaml . | nindent 8 }}
         {{- end }}
@@ -43,10 +45,12 @@ spec:
           image: {{ include "common.images.image" . | quote }}
           securityContext:
             {{- include "common.securityContext.container" . | nindent 12 }}
-          {{- with (include "common.container.extraEnv" .) }}
           env:
+            {{- include "common.secrets.envVar" (dict "name" "APP_PASSWORD" "secretName" $secretName "key" (include "common.secrets.key" (dict "key" "password" "existingSecret" $auth.existingSecret "existingSecretKeys" $auth.existingSecretKeys))) | nindent 12 }}
+            {{- include "common.secrets.envVar" (dict "name" "API_TOKEN" "secretName" $secretName "key" (include "common.secrets.key" (dict "key" "api-token" "existingSecret" $auth.existingSecret "existingSecretKeys" $auth.existingSecretKeys)) "optional" true) | nindent 12 }}
+            {{- with (include "common.container.extraEnv" .) }}
             {{- . | nindent 12 }}
-          {{- end }}
+            {{- end }}
           {{- with (include "common.container.extraEnvFrom" .) }}
           envFrom:
             {{- . | nindent 12 }}
