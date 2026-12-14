@@ -220,3 +220,52 @@ spec:
       args: ['-q', '-O', '/dev/null', '{{ $fullName }}:{{ $port }}{{ $params.path | default "" }}']
   restartPolicy: Never
 {{- end }}
+
+{{/*
+PodDisruptionBudget (policy/v1).
+Values: <values>.pdb.{enabled,minAvailable,maxUnavailable,unhealthyPodEvictionPolicy}
+  - minAvailable / maxUnavailable: número ou porcentagem ("50%"); informe só um.
+  - sem nenhum dos dois: maxUnavailable: 1 (nunca bloqueia o drain de nós).
+  - unhealthyPodEvictionPolicy: IfHealthyBudget | AlwaysAllow (opcional).
+Falha na renderização se minAvailable for >= réplicas fixas (<values>.replicaCount
+sem autoscaling): um PDB assim impede o drain de nós e trava upgrades do cluster
+(ex.: atualização do OpenShift).
+*/}}
+{{- define "common.pdb" -}}
+{{- $root := . }}{{- $values := dict }}
+{{- if hasKey . "context" }}{{- $root = .context }}{{- $values = get . "values" | default $root.Values }}{{- else }}{{- $values = .Values }}{{- end -}}
+{{- $pdb := $values.pdb | default dict }}
+{{- if $pdb.enabled }}
+{{- $min := $pdb.minAvailable }}
+{{- $max := $pdb.maxUnavailable }}
+{{- $hasMin := not (or (kindIs "invalid" $min) (eq (toString $min) "")) }}
+{{- $hasMax := not (or (kindIs "invalid" $max) (eq (toString $max) "")) }}
+{{- if and $hasMin $hasMax }}
+{{- fail "pdb: informe apenas um de minAvailable ou maxUnavailable" }}
+{{- end }}
+{{- $as := $values.autoscaling | default dict }}
+{{- if and $hasMin (not (contains "%" (toString $min))) (not $as.enabled) (not (kindIs "invalid" $values.replicaCount)) }}
+{{- if ge (int $min) (int $values.replicaCount) }}
+{{- fail (printf "pdb.minAvailable (%v) >= replicaCount (%v): o PDB impediria o drain de nós. Aumente replicaCount ou use maxUnavailable." $min $values.replicaCount) }}
+{{- end }}
+{{- end -}}
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ include "common.names.fullname" . }}
+  labels:
+    {{- include "common.labels.standard" . | nindent 4 }}
+spec:
+  {{- if $hasMin }}
+  minAvailable: {{ $min }}
+  {{- else }}
+  maxUnavailable: {{ ternary $max 1 $hasMax }}
+  {{- end }}
+  {{- with $pdb.unhealthyPodEvictionPolicy }}
+  unhealthyPodEvictionPolicy: {{ . }}
+  {{- end }}
+  selector:
+    matchLabels:
+      {{- include "common.labels.matchLabels" . | nindent 6 }}
+{{- end }}
+{{- end }}

@@ -113,6 +113,7 @@ O template do chart fica com uma linha, por exemplo `{{- include "common.service
 | `common.service` | `service.{type,port,nodePort,annotations}` | `ports`, `nameSuffix`, `headless` |
 | `common.hpa` | `autoscaling.*` | `kind` (padrão `Deployment`) |
 | `common.ingress` | `ingress.{enabled,className,annotations,tls,hosts}`; cada path aceita `serviceName`/`servicePort` | `serviceName`, `servicePort` |
+| `common.pdb` | `pdb.{enabled,minAvailable,maxUnavailable,unhealthyPodEvictionPolicy}`; sem limites usa `maxUnavailable: 1`; falha se `minAvailable` >= réplicas fixas | — |
 | `common.testConnection` | `service.port` | `port`, `path`, `image` |
 
 ## Regras de evolução
