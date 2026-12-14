@@ -33,6 +33,7 @@ Todo helper aceita:
 | `common.labels.matchLabels` | labels de seleção (**imutáveis** em Deployment/StatefulSet) |
 | `common.images.image` | `[registry/]repository(:tag\|@digest)`; a tag padrão é o `appVersion` |
 | `common.pod.imagePullSecrets` | bloco `imagePullSecrets` (aceita nomes ou objetos) |
+| `common.pod.automountServiceAccountToken` | linha `automountServiceAccountToken` do Pod a partir do value de mesmo nome; padrão `false`; em componente, cai para o value da raiz; parâmetro `automount` substitui |
 | `common.pod.scheduling` | `nodeSelector`, `affinity`, `tolerations`, `topologySpreadConstraints`, `priorityClassName` |
 | `common.tplvalues.render` | renderiza um value aplicando `tpl` |
 | `common.securityContext.pod` | securityContext do pod: defaults `runAsNonRoot: true` e `seccompProfile: RuntimeDefault`, combinados com `podSecurityContext` |
@@ -254,7 +255,7 @@ O template do chart fica com uma linha, por exemplo `{{- include "common.service
 | `common.pdb` | `pdb.{enabled,minAvailable,maxUnavailable,unhealthyPodEvictionPolicy}`; sem limites usa `maxUnavailable: 1`; falha se `minAvailable` >= réplicas fixas | — |
 | `common.testConnection` | `service.port` | `port`, `path`, `image` |
 
-O pod de teste não leva `app.kubernetes.io/name`, para não casar com o selector do Service e do PDB (senão viraria endpoint do Service durante o teste). Em vez disso, usa `app.kubernetes.io/component: test`, ou `<componente>-test`.
+O pod de teste não monta o token da ServiceAccount e não leva `app.kubernetes.io/name`, para não casar com o selector do Service e do PDB (senão viraria endpoint do Service durante o teste). Em vez disso, usa `app.kubernetes.io/component: test`, ou `<componente>-test`.
 
 ## Regras de evolução
 

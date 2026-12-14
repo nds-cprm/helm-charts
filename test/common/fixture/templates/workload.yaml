@@ -28,6 +28,7 @@ spec:
       {{- . | nindent 6 }}
       {{- end }}
       serviceAccountName: {{ include "common.names.serviceAccountName" . }}
+      {{ include "common.pod.automountServiceAccountToken" . }}
       securityContext:
         {{- include "common.securityContext.pod" . | nindent 8 }}
       {{- with (include "common.pod.hostAliases" .) }}

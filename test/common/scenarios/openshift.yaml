@@ -6,8 +6,10 @@ podSecurityContext:
   fsGroup: 2000
   seLinuxOptions:
     level: s0:c1,c2
+automountServiceAccountToken: true
 worker:
   enabled: true
+  automountServiceAccountToken: false
   podSecurityContext:
     runAsUser: 1001
 waitFor:

@@ -168,6 +168,7 @@ spec:
         app.kubernetes.io/instance: ci
     spec:
       serviceAccountName: default
+      automountServiceAccountToken: false
       securityContext:
         runAsNonRoot: true
         seccompProfile:
@@ -236,6 +237,7 @@ spec:
         app.kubernetes.io/instance: ci
         app.kubernetes.io/component: worker
     spec:
+      automountServiceAccountToken: false
       securityContext:
         runAsNonRoot: true
         seccompProfile:
@@ -293,6 +295,7 @@ metadata:
   annotations:
     "helm.sh/hook": test
 spec:
+  automountServiceAccountToken: false
   securityContext:
     runAsGroup: 65534
     runAsNonRoot: true
@@ -326,6 +329,7 @@ metadata:
   annotations:
     "helm.sh/hook": test
 spec:
+  automountServiceAccountToken: false
   securityContext:
     runAsGroup: 65534
     runAsNonRoot: true

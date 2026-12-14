@@ -95,6 +95,7 @@ spec:
         app.kubernetes.io/instance: ci
     spec:
       serviceAccountName: default
+      automountServiceAccountToken: false
       securityContext:
         runAsNonRoot: true
         seccompProfile:
@@ -144,6 +145,7 @@ metadata:
   annotations:
     "helm.sh/hook": test
 spec:
+  automountServiceAccountToken: false
   securityContext:
     runAsNonRoot: true
     seccompProfile:

@@ -219,6 +219,7 @@ metadata:
   annotations:
     "helm.sh/hook": test
 spec:
+  automountServiceAccountToken: false
   {{- /* UID fixo só fora do OpenShift: lá a adaptação o remove e a SCC atribui. */}}
   securityContext:
     {{- include "common.securityContext.pod" (dict "context" $root "podSecurityContext" (dict "runAsUser" 65534 "runAsGroup" 65534)) | nindent 4 }}

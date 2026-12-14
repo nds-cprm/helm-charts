@@ -59,3 +59,28 @@ topologySpreadConstraints:
 priorityClassName: {{ . | quote }}
 {{- end }}
 {{- end }}
+
+{{/*
+automountServiceAccountToken do Pod. Values: <values>.automountServiceAccountToken
+(com contexto em dict, cai para o da raiz se o componente não definir).
+Padrão: false. O token da ServiceAccount só é montado quando o chart (ou o
+usuário) pede true, por exemplo para aplicações que chamam a API do Kubernetes.
+O campo do Pod tem precedência sobre serviceAccount.automount (que vale para a
+própria ServiceAccount).
+Parâmetro opcional (dict): automount (bool), que substitui o value.
+
+  spec:
+    {{ include "common.pod.automountServiceAccountToken" . }}
+*/}}
+{{- define "common.pod.automountServiceAccountToken" -}}
+{{- $root := . }}{{- $values := dict }}{{- $automount := false }}
+{{- if hasKey . "context" }}{{- $root = .context }}{{- $values = get . "values" | default $root.Values }}{{- else }}{{- $values = .Values }}{{- end }}
+{{- if and (hasKey . "context") (hasKey . "automount") }}
+{{- $automount = get . "automount" }}
+{{- else if hasKey $values "automountServiceAccountToken" }}
+{{- $automount = get $values "automountServiceAccountToken" }}
+{{- else if hasKey $root.Values "automountServiceAccountToken" }}
+{{- $automount = get $root.Values "automountServiceAccountToken" }}
+{{- end -}}
+automountServiceAccountToken: {{ ternary "true" "false" (eq (toString $automount) "true") }}
+{{- end }}

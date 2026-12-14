@@ -12,6 +12,7 @@ serviceAccount:
   automount: false
   annotations:
     example.org/role: app
+automountServiceAccountToken: true
 podAnnotations:
   example.org/note: "true"
 podSecurityContext:
