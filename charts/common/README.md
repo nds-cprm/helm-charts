@@ -35,6 +35,7 @@ Todo helper aceita:
 | `common.pod.imagePullSecrets` | bloco `imagePullSecrets` (aceita nomes ou objetos) |
 | `common.pod.automountServiceAccountToken` | linha `automountServiceAccountToken` do Pod a partir do value de mesmo nome; padrão `false`; em componente, cai para o value da raiz; parâmetro `automount` substitui |
 | `common.pod.scheduling` | `nodeSelector`, `affinity`, `tolerations`, `topologySpreadConstraints`, `priorityClassName` |
+| `common.images.globalRegistry` | aplica `global.imageRegistry` a uma referência de imagem (string); usado por `common.images.image` e pelo busybox do `helm test` e do `waitFor` |
 | `common.tplvalues.render` | renderiza um value aplicando `tpl` |
 | `common.securityContext.pod` | securityContext do pod: defaults `runAsNonRoot: true` e `seccompProfile: RuntimeDefault`, combinados com `podSecurityContext` |
 | `common.securityContext.container` | securityContext do container: defaults `allowPrivilegeEscalation: false` e `capabilities.drop: [ALL]`, combinados com `securityContext` |
@@ -114,6 +115,18 @@ Em charts com vários componentes, o parâmetro `inherit: true` (com contexto em
 | `timeout` | `300` | segundos até falhar (exit 1); `0` espera sem limite |
 | `image` | `docker.io/library/busybox:1.38` | imagem com `sh`, `nc` e `wget` |
 | `resources` | | resources do container |
+
+## Registry global (`global.imageRegistry`)
+
+Com `global.imageRegistry`, todas as imagens montadas pela `common` passam a vir desse registry: `common.images.image` e o busybox do `helm test` e do `waitFor`. O caso de uso é um mirror ou proxy cache (Harbor, Nexus, `mirror.gcr.io`) ou o registry interno do OpenShift. O valor tem precedência sobre `image.registry`. Quando o `repository` já traz um registry (primeiro segmento com `.` ou `:`, ou `localhost`), esse registry é trocado:
+
+| Referência | Com `global.imageRegistry: harbor.example.org/dockerhub` |
+|---|---|
+| `docker.io/nginx/nginx-unprivileged:1.30.9` | `harbor.example.org/dockerhub/nginx/nginx-unprivileged:1.30.9` |
+| `docker.io/library/busybox:1.38` | `harbor.example.org/dockerhub/library/busybox:1.38` |
+| `team/app` com `image.registry: registry.example.org:5000` | `harbor.example.org/dockerhub/team/app:<tag>` |
+
+Imagens de `extraContainers`/`extraInitContainers` são strings livres e não mudam. Por ser `global`, o valor também vale para os subcharts. Se o mirror exigir credencial, informe `imagePullSecrets`.
 
 ## Segredos (`existingSecret`)
 

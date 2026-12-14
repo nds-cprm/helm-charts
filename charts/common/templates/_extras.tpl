@@ -259,7 +259,7 @@ done
 echo "%s disponível"
 ` $check $target $target $target }}
 {{- $scDefaults := printf "%s\nreadOnlyRootFilesystem: true\nrunAsNonRoot: true\nrunAsUser: 65534\nrunAsGroup: 65534" (include "common.securityContext.defaults.container" $root) }}
-{{- $c := dict "name" $name "image" (get . "image" | default "docker.io/library/busybox:1.38") "imagePullPolicy" "IfNotPresent" "command" (list "sh" "-c" $script) "env" $env }}
+{{- $c := dict "name" $name "image" (include "common.images.globalRegistry" (dict "context" $root "image" (get . "image" | default "docker.io/library/busybox:1.38"))) "imagePullPolicy" "IfNotPresent" "command" (list "sh" "-c" $script) "env" $env }}
 {{- $_ := set $c "securityContext" (include "common.securityContext.render" (dict "defaults" $scDefaults "override" dict "root" $root) | fromYaml) }}
 {{- with (get . "resources") }}{{- $_ := set $c "resources" . }}{{- end }}
 {{- toYaml (list $c) }}

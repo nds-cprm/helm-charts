@@ -14,7 +14,8 @@ Uso: {{ include "common.tplvalues.render" (dict "value" .Values.affinity "contex
 
 {{/*
 Imagem do container: [registry/]repository(:tag|@digest).
-A tag padrão é o appVersion do chart.
+A tag padrão é o appVersion do chart. global.imageRegistry, se definido,
+substitui o registry (ver common.images.globalRegistry).
 Lê <values>.image, ou o parâmetro "image" do dict. Falha com mensagem clara se
 image.repository não for informado.
   {{ include "common.images.image" . }}
@@ -37,11 +38,41 @@ image.repository não for informado.
 {{- if $image.registry }}
 {{- $repository = printf "%s/%s" $image.registry $repository }}
 {{- end }}
+{{- $ref := "" }}
 {{- if $image.digest }}
-{{- printf "%s@%s" $repository $image.digest }}
+{{- $ref = printf "%s@%s" $repository $image.digest }}
 {{- else }}
-{{- printf "%s:%s" $repository (toString ($image.tag | default $root.Chart.AppVersion)) }}
+{{- $ref = printf "%s:%s" $repository (toString ($image.tag | default $root.Chart.AppVersion)) }}
 {{- end }}
+{{- include "common.images.globalRegistry" (dict "context" $root "image" $ref) }}
+{{- end }}
+
+{{/*
+Aplica global.imageRegistry a uma referência de imagem completa (string).
+Sem global.imageRegistry, devolve a referência sem mudança. Com ele, troca o
+registry da referência (primeiro segmento com "." ou ":", ou "localhost") pelo
+global; se a referência não tiver registry, só acrescenta o global na frente.
+Usado por common.images.image e pelas imagens padrão da biblioteca (busybox do
+helm test e do waitFor). Imagens de extraContainers/extraInitContainers não
+passam por aqui.
+  docker.io/nginx/nginx-unprivileged:1.30.9 -> <global>/nginx/nginx-unprivileged:1.30.9
+  docker.io/library/busybox:1.38            -> <global>/library/busybox:1.38
+
+  image: {{ include "common.images.globalRegistry" (dict "context" $ "image" "docker.io/library/busybox:1.38") }}
+*/}}
+{{- define "common.images.globalRegistry" -}}
+{{- $root := .context }}
+{{- $ref := .image | toString }}
+{{- $registry := (($root.Values.global | default dict).imageRegistry | default "") | toString | trimSuffix "/" }}
+{{- if $registry }}
+{{- $parts := splitList "/" $ref }}
+{{- $head := first $parts }}
+{{- if and (gt (len $parts) 1) (or (contains "." $head) (contains ":" $head) (eq $head "localhost")) }}
+{{- $parts = rest $parts }}
+{{- end }}
+{{- $ref = printf "%s/%s" $registry (join "/" $parts) }}
+{{- end }}
+{{- $ref }}
 {{- end }}
 
 {{/*

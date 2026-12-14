@@ -288,7 +288,7 @@ spec:
     {{- include "common.securityContext.pod" (dict "context" $root "podSecurityContext" (dict "runAsUser" 65534 "runAsGroup" 65534)) | nindent 4 }}
   containers:
     - name: wget
-      image: {{ $params.image | default "docker.io/library/busybox:1.38" }}
+      image: {{ include "common.images.globalRegistry" (dict "context" $root "image" ($params.image | default "docker.io/library/busybox:1.38")) }}
       securityContext:
         {{- include "common.securityContext.container" (dict "context" $root "securityContext" (dict "readOnlyRootFilesystem" true)) | nindent 8 }}
       command: ['wget']

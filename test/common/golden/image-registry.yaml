@@ -1,0 +1,352 @@
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: ci-fixture-auth
+  labels:
+    helm.sh/chart: fixture-0.0.0
+    app.kubernetes.io/name: fixture
+    app.kubernetes.io/instance: ci
+    app.kubernetes.io/version: "1.0.0"
+    app.kubernetes.io/managed-by: Helm
+type: Opaque
+data:
+  api-token: dG9rZW4tMTIz
+  password: Zml4ZWQtcGFzc3dvcmQ=
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: ci-fixture-config
+  labels:
+    helm.sh/chart: fixture-0.0.0
+    app.kubernetes.io/name: fixture
+    app.kubernetes.io/instance: ci
+    app.kubernetes.io/version: "1.0.0"
+    app.kubernetes.io/managed-by: Helm
+data:
+  message: "hello"
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: ci-fixture-helpers
+data:
+  name: "fixture"
+  fullname: "ci-fixture"
+  fullnameWorker: "ci-fixture-worker"
+  chart: "fixture-0.0.0"
+  serviceAccountName: "default"
+  image: "mirror.example.org/proxy/team/app:2.1"
+  imageWorker: "mirror.example.org/proxy/worker@sha256:abc"
+  isOpenshift: ""
+  adaptSecurityContext: ""
+  secretName: "ci-fixture-auth"
+  secretNameWorker: "ci-fixture-worker"
+  secretKeyMapped: "password"
+  generatedLength: "12"
+  generatedDefaultLength: "24"
+  tplvalues: "ci-common-test"
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ci-fixture
+  labels:
+    helm.sh/chart: fixture-0.0.0
+    app.kubernetes.io/name: fixture
+    app.kubernetes.io/instance: ci
+    app.kubernetes.io/version: "1.0.0"
+    app.kubernetes.io/managed-by: Helm
+spec:
+  type: ClusterIP
+  ports:
+    - port: 8080
+      targetPort: http
+      protocol: TCP
+      name: http
+  selector:
+    app.kubernetes.io/name: fixture
+    app.kubernetes.io/instance: ci
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ci-fixture-worker
+  labels:
+    helm.sh/chart: fixture-0.0.0
+    app.kubernetes.io/name: fixture
+    app.kubernetes.io/instance: ci
+    app.kubernetes.io/component: worker
+    app.kubernetes.io/version: "1.0.0"
+    app.kubernetes.io/managed-by: Helm
+spec:
+  type: ClusterIP
+  ports:
+    - port: 9000
+      targetPort: http
+      protocol: TCP
+      name: http
+  selector:
+    app.kubernetes.io/name: fixture
+    app.kubernetes.io/instance: ci
+    app.kubernetes.io/component: worker
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ci-fixture-worker-hl
+  labels:
+    helm.sh/chart: fixture-0.0.0
+    app.kubernetes.io/name: fixture
+    app.kubernetes.io/instance: ci
+    app.kubernetes.io/component: worker
+    app.kubernetes.io/version: "1.0.0"
+    app.kubernetes.io/managed-by: Helm
+spec:
+  clusterIP: None
+  publishNotReadyAddresses: true
+  ports:
+    - port: 9000
+      targetPort: http
+      protocol: TCP
+      name: http
+    - port: 9090
+      targetPort: 9091
+      protocol: TCP
+      name: metrics
+  selector:
+    app.kubernetes.io/name: fixture
+    app.kubernetes.io/instance: ci
+    app.kubernetes.io/component: worker
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ci-fixture
+  labels:
+    helm.sh/chart: fixture-0.0.0
+    app.kubernetes.io/name: fixture
+    app.kubernetes.io/instance: ci
+    app.kubernetes.io/version: "1.0.0"
+    app.kubernetes.io/managed-by: Helm
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: fixture
+      app.kubernetes.io/instance: ci
+  template:
+    metadata:
+      annotations:
+        checksum/configmap: ab4361826026e677a0880e65703cf1138f68b1035f2b78f3b871963a45a18fa1
+        checksum/secret: 26774952a33e8782dab78e2f60015c6e2e1394e9229969b3564c84399d56394f
+      labels:
+        app.kubernetes.io/name: fixture
+        app.kubernetes.io/instance: ci
+    spec:
+      serviceAccountName: default
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      volumes:
+        - name: config
+          configMap:
+            name: ci-fixture-config
+      initContainers:
+        - command:
+          - sh
+          - -c
+          - |
+            start=$(date +%s)
+            until nc -z -w 5 "$WAIT_HOST" "$WAIT_PORT" >/dev/null 2>&1; do
+              if [ "$WAIT_TIMEOUT" -gt 0 ] && [ $(( $(date +%s) - start )) -ge "$WAIT_TIMEOUT" ]; then
+                echo "$WAIT_HOST:$WAIT_PORT indisponível após ${WAIT_TIMEOUT}s" >&2
+                exit 1
+              fi
+              echo "aguardando $WAIT_HOST:$WAIT_PORT..."
+              sleep "$WAIT_INTERVAL"
+            done
+            echo "$WAIT_HOST:$WAIT_PORT disponível"
+          env:
+          - name: WAIT_INTERVAL
+            value: "2"
+          - name: WAIT_TIMEOUT
+            value: "300"
+          - name: WAIT_HOST
+            value: db
+          - name: WAIT_PORT
+            value: "5432"
+          image: mirror.example.org/proxy/library/busybox:1.38
+          imagePullPolicy: IfNotPresent
+          name: wait-db
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+              - ALL
+            readOnlyRootFilesystem: true
+            runAsGroup: 65534
+            runAsNonRoot: true
+            runAsUser: 65534
+      containers:
+        - name: app
+          image: "mirror.example.org/proxy/team/app:2.1"
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+              - ALL
+          env:
+            - name: APP_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: ci-fixture-auth
+                  key: password
+            - name: API_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: ci-fixture-auth
+                  key: api-token
+                  optional: true
+          volumeMounts:
+            - name: config
+              mountPath: /config
+        - image: docker.io/library/busybox:1.38
+          name: sidecar
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+              - ALL
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: ci-fixture-worker
+  labels:
+    helm.sh/chart: fixture-0.0.0
+    app.kubernetes.io/name: fixture
+    app.kubernetes.io/instance: ci
+    app.kubernetes.io/component: worker
+    app.kubernetes.io/version: "1.0.0"
+    app.kubernetes.io/managed-by: Helm
+spec:
+  serviceName: ci-fixture-worker-hl
+  replicas: 2
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: fixture
+      app.kubernetes.io/instance: ci
+      app.kubernetes.io/component: worker
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: fixture
+        app.kubernetes.io/instance: ci
+        app.kubernetes.io/component: worker
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        - name: init
+          image: "mirror.example.org/proxy/init:0.1"
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+              - ALL
+            readOnlyRootFilesystem: true
+      containers:
+        - name: worker
+          image: "mirror.example.org/proxy/worker@sha256:abc"
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+              - ALL
+        - image: docker.io/library/busybox:1.38
+          name: sidecar
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+              - ALL
+---
+---
+---
+---
+---
+---
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: "ci-fixture-test-connection"
+  labels:
+    helm.sh/chart: fixture-0.0.0
+    app.kubernetes.io/instance: ci
+    app.kubernetes.io/component: test
+    app.kubernetes.io/version: "1.0.0"
+    app.kubernetes.io/managed-by: Helm
+  annotations:
+    "helm.sh/hook": test
+spec:
+  automountServiceAccountToken: false
+  securityContext:
+    runAsGroup: 65534
+    runAsNonRoot: true
+    runAsUser: 65534
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+    - name: wget
+      image: mirror.example.org/proxy/library/busybox:1.38
+      securityContext:
+        allowPrivilegeEscalation: false
+        capabilities:
+          drop:
+          - ALL
+        readOnlyRootFilesystem: true
+      command: ['wget']
+      args: ['-q', '-O', '/dev/null', 'ci-fixture:8080']
+  restartPolicy: Never
+---
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: "ci-fixture-worker-test-connection"
+  labels:
+    helm.sh/chart: fixture-0.0.0
+    app.kubernetes.io/instance: ci
+    app.kubernetes.io/component: worker-test
+    app.kubernetes.io/version: "1.0.0"
+    app.kubernetes.io/managed-by: Helm
+  annotations:
+    "helm.sh/hook": test
+spec:
+  automountServiceAccountToken: false
+  securityContext:
+    runAsGroup: 65534
+    runAsNonRoot: true
+    runAsUser: 65534
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+    - name: wget
+      image: mirror.example.org/proxy/library/busybox:1.38
+      securityContext:
+        allowPrivilegeEscalation: false
+        capabilities:
+          drop:
+          - ALL
+        readOnlyRootFilesystem: true
+      command: ['wget']
+      args: ['-q', '-O', '/dev/null', 'ci-fixture-worker:9000']
+  restartPolicy: Never

@@ -1,0 +1,21 @@
+# global.imageRegistry: troca o registry de todas as imagens montadas pela
+# common (com e sem registry no repository, image.registry, digest), incluindo
+# o busybox do helm test e do waitFor. extraContainers não mudam.
+global:
+  imageRegistry: mirror.example.org/proxy/
+image:
+  registry: registry.example.org:5000
+  repository: team/app
+  tag: "2.1"
+waitFor:
+  name: wait-db
+  host: db
+  port: 5432
+extraContainers:
+  - name: sidecar
+    image: docker.io/library/busybox:1.38
+worker:
+  enabled: true
+  image:
+    repository: localhost/worker
+    digest: sha256:abc
