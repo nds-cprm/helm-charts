@@ -35,6 +35,11 @@ Todo helper aceita:
 | `common.pod.imagePullSecrets` | bloco `imagePullSecrets` (aceita nomes ou objetos) |
 | `common.pod.scheduling` | `nodeSelector`, `affinity`, `tolerations`, `topologySpreadConstraints`, `priorityClassName` |
 | `common.tplvalues.render` | renderiza um value aplicando `tpl` |
+| `common.pod.hostAliases` | bloco `hostAliases` a partir do value `extraHosts` |
+| `common.pod.extraVolumes` | itens de `extraVolumes` |
+| `common.container.extraVolumeMounts` | itens de `extraVolumeMounts` |
+| `common.container.extraEnv` | itens de `extraEnv` (EnvVar; aceita `valueFrom` de ConfigMap/Secret; `value` convertido para string) |
+| `common.container.extraEnvFrom` | itens de `extraEnvFrom` (`configMapRef`/`secretRef`) |
 
 Os fragmentos de Pod saem vazios quando não há valores. Use-os com `with` para não gerar linhas em branco:
 
@@ -44,6 +49,26 @@ Os fragmentos de Pod saem vazios quando não há valores. Use-os com `with` para
       {{- . | nindent 6 }}
       {{- end }}
 ```
+
+Os helpers `extra*` retornam só os itens da lista, sem a chave, para que o chart possa combinar os próprios itens com os do usuário:
+
+```yaml
+      volumes:
+        - name: config
+          configMap:
+            name: {{ include "common.names.fullname" . }}
+        {{- with (include "common.pod.extraVolumes" .) }}
+        {{- . | nindent 8 }}
+        {{- end }}
+      containers:
+        - name: app
+          {{- with (include "common.container.extraEnv" .) }}
+          env:
+            {{- . | nindent 12 }}
+          {{- end }}
+```
+
+Todos os valores passam por `tpl`. Por exemplo, `secretRef: {name: "{{ .Release.Name }}-secrets"}` funciona.
 
 ## Recursos completos
 
