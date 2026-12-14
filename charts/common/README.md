@@ -31,7 +31,7 @@ Todo helper aceita:
 | `common.names.serviceAccountName` | nome da ServiceAccount (`serviceAccount.create/name`) |
 | `common.labels.standard` | labels padrão do Helm |
 | `common.labels.matchLabels` | labels de seleção (**imutáveis** em Deployment/StatefulSet) |
-| `common.images.image` | `[registry/]repository(:tag\|@digest)`; a tag padrão é o `appVersion` |
+| `common.images.image` | `[registry/]repository(:tag\|@digest)`; a tag padrão é o `appVersion`; falha com mensagem clara (citando o componente) sem `image.repository`. Use aspas em tags numéricas (`tag: "1.30"`): sem aspas o YAML lê `1.3` |
 | `common.pod.imagePullSecrets` | bloco `imagePullSecrets` (aceita nomes ou objetos) |
 | `common.pod.automountServiceAccountToken` | linha `automountServiceAccountToken` do Pod a partir do value de mesmo nome; padrão `false`; em componente, cai para o value da raiz; parâmetro `automount` substitui |
 | `common.pod.scheduling` | `nodeSelector`, `affinity`, `tolerations`, `topologySpreadConstraints`, `priorityClassName` |

@@ -1,0 +1,5 @@
+# Componente sem image.repository: erro claro em vez de nil pointer.
+worker:
+  enabled: true
+  image:
+    repository: ""

@@ -1,0 +1,1 @@
+imagem do componente "worker": informe image.repository (formato: image.registry opcional, image.repository, image.tag ou image.digest)

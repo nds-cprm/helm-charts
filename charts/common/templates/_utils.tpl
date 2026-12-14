@@ -15,18 +15,23 @@ Uso: {{ include "common.tplvalues.render" (dict "value" .Values.affinity "contex
 {{/*
 Imagem do container: [registry/]repository(:tag|@digest).
 A tag padrão é o appVersion do chart.
-Lê <values>.image, ou o parâmetro "image" do dict:
+Lê <values>.image, ou o parâmetro "image" do dict. Falha com mensagem clara se
+image.repository não for informado.
   {{ include "common.images.image" . }}
   {{ include "common.images.image" (dict "context" $ "image" .Values.sidecar.image) }}
 */}}
 {{- define "common.images.image" -}}
-{{- $root := . }}{{- $image := dict }}
+{{- $root := . }}{{- $image := dict }}{{- $component := "" }}
 {{- if hasKey . "context" }}
 {{- $root = .context }}
 {{- $values := get . "values" | default $root.Values }}
 {{- $image = get . "image" | default $values.image }}
+{{- $component = get . "component" | default "" }}
 {{- else }}
 {{- $image = .Values.image }}
+{{- end }}
+{{- if not (and (kindIs "map" $image) $image.repository) }}
+{{- fail (printf "imagem%s: informe image.repository (formato: image.registry opcional, image.repository, image.tag ou image.digest)" (ternary (printf " do componente %q" $component) "" (ne $component ""))) }}
 {{- end }}
 {{- $repository := $image.repository }}
 {{- if $image.registry }}
