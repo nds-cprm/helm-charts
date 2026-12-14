@@ -153,6 +153,64 @@ env:
 
 Com `keep: true`, o Secret sobrevive ao `helm uninstall`, o que é útil para senhas geradas de bancos de dados. Alterações num `existingSecret` não disparam rollout, porque o checksum só enxerga templates do chart.
 
+## Persistência (PVC)
+
+Contrato de values (bloco `persistence` do chart ou do componente):
+
+```yaml
+persistence:
+  enabled: false
+  existingClaim: ""        # PVC já existente (aceita tpl); o chart não cria nenhum
+  storageClass: ""         # "" = classe padrão do cluster; "-" = storageClassName: ""
+  accessModes: [ReadWriteOnce]
+  size: 8Gi                # obrigatório quando o chart cria o PVC
+  volumeMode: ""           # opcional (Filesystem ou Block)
+  volumeName: ""           # opcional: liga a um PV específico (sem storageClass, usa "")
+  selector: {}             # opcional: seleciona PVs por label
+  annotations: {}          # aceita tpl
+  labels: {}
+  keep: false              # helm.sh/resource-policy: keep (sobrevive ao uninstall)
+  emptyDir: {}             # com enabled: false, opções do emptyDir (ex.: sizeLimit)
+```
+
+| Helper | Saída |
+|---|---|
+| `common.pvc` | PVC completo; nada com `enabled: false` ou `existingClaim` |
+| `common.pvc.volume` | item de `volumes` (parâmetro `name`): PVC do chart, `existingClaim` ou `emptyDir` quando desabilitado. Com `statefulset: true`, não gera nada quando o volume vem do `volumeClaimTemplate` |
+| `common.pvc.volumeClaimTemplate` | item de `volumeClaimTemplates` (parâmetro `name`); nada com `enabled: false` ou `existingClaim` |
+| `common.pvc.claimName` | nome do PVC a montar (`existingClaim` ou o do chart) |
+
+Todos aceitam o contexto raiz (lê `.Values.persistence`) ou um dict com `persistence` (outro bloco) e `nameSuffix` (sufixo do nome do PVC), além de `component`/`values`:
+
+```yaml
+# templates/pvc.yaml: dois volumes
+{{- include "common.pvc" (dict "context" $ "nameSuffix" "data" "persistence" .Values.persistence.data) }}
+---
+{{- include "common.pvc" (dict "context" $ "nameSuffix" "cache" "persistence" .Values.persistence.cache) }}
+
+# Deployment
+      volumes:
+        {{- include "common.pvc.volume" (dict "context" $ "name" "data" "nameSuffix" "data" "persistence" .Values.persistence.data) | nindent 8 }}
+
+# StatefulSet: volume (existingClaim ou emptyDir) + volumeClaimTemplates
+      {{- with (include "common.pvc.volume" (dict "context" $ "name" "data" "statefulset" true)) }}
+      volumes:
+        {{- . | nindent 8 }}
+      {{- end }}
+  ...
+  {{- with (include "common.pvc.volumeClaimTemplate" (dict "context" $ "name" "data")) }}
+  volumeClaimTemplates:
+    {{- . | nindent 4 }}
+  {{- end }}
+```
+
+Cuidados:
+
+- **Trocar para `existingClaim` apaga o PVC criado pelo chart** no próximo upgrade (o Helm remove o recurso que deixou de ser renderizado), a menos que ele tenha `keep: true`. Para dados importantes, use `keep: true`.
+- **`volumeClaimTemplates` é imutável.** Mudar `storageClass`, `size`, `accessModes` ou `annotations` depois da instalação faz o `helm upgrade` falhar. Os labels do template são só os de seleção, que não mudam entre versões do chart. PVCs de StatefulSet não são apagados no uninstall.
+- **Aumentar `size`** de um PVC (fora de StatefulSet) funciona se a StorageClass permitir expansão. Os outros campos do spec são imutáveis.
+- **Permissão de escrita:** com UID arbitrário (OpenShift), o volume precisa ser gravável pelo grupo 0 ou pelo `fsGroup` que a SCC atribui. Provisionadores que ignoram `fsGroup` (hostPath, NFS sem ajuste) podem exigir permissões no servidor.
+
 ## Rollout quando a configuração muda
 
 Use `common.annotations.checksum` no template do Pod, no lugar do antigo `rollme: {{ randAlphaNum 5 }}`, que reiniciava os pods a cada upgrade:
@@ -192,6 +250,7 @@ O template do chart fica com uma linha, por exemplo `{{- include "common.service
 | `common.service` | `service.{type,port,nodePort,annotations}` | `ports`, `nameSuffix`, `headless` |
 | `common.hpa` | `autoscaling.*` | `kind` (padrão `Deployment`) |
 | `common.ingress` | `ingress.{enabled,className,annotations,tls,hosts}`; cada path aceita `serviceName`/`servicePort` | `serviceName`, `servicePort` |
+| `common.pvc` | `persistence.*` (ver [Persistência](#persistência-pvc)) | `persistence`, `nameSuffix` |
 | `common.pdb` | `pdb.{enabled,minAvailable,maxUnavailable,unhealthyPodEvictionPolicy}`; sem limites usa `maxUnavailable: 1`; falha se `minAvailable` >= réplicas fixas | — |
 | `common.testConnection` | `service.port` | `port`, `path`, `image` |
 

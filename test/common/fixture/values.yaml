@@ -31,6 +31,9 @@ extraInitContainers: []
 extraContainers: []
 # Parâmetros de common.initContainers.waitFor (vazio = sem espera)
 waitFor: {}
+# Persistência (vazio = sem volumes; os cenários persistence* ativam)
+persistence: {}
+cache: {}
 nodeSelector: {}
 tolerations: []
 affinity: {}
@@ -65,3 +68,4 @@ worker:
   initContainers: []
   extraContainers: []
   waitFor: {}
+  persistence: {}

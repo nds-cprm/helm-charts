@@ -1,0 +1,4 @@
+{{- /* PVCs: contexto raiz (persistence) e bloco extra com nameSuffix (cache) */ -}}
+{{ include "common.pvc" . }}
+---
+{{ include "common.pvc" (dict "context" $ "nameSuffix" "cache" "persistence" .Values.cache) }}

@@ -1,0 +1,25 @@
+# PVC criado pelo chart (raiz), emptyDir quando desabilitado (cache) e
+# volumeClaimTemplates no StatefulSet do worker.
+persistence:
+  enabled: true
+  storageClass: "-"
+  accessModes: [ReadWriteMany]
+  size: 10Gi
+  volumeMode: Filesystem
+  keep: true
+  annotations:
+    example.org/owner: "{{ .Release.Name }}"
+  labels:
+    example.org/tier: data
+cache:
+  enabled: false
+  emptyDir:
+    sizeLimit: 1Gi
+worker:
+  enabled: true
+  persistence:
+    enabled: true
+    storageClass: "fast-{{ .Release.Namespace }}"
+    size: 5Gi
+    annotations:
+      example.org/backup: "true"

@@ -1,0 +1,3 @@
+# PVC criado pelo chart sem size.
+persistence:
+  enabled: true

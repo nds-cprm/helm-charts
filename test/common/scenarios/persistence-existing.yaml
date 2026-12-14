@@ -1,0 +1,15 @@
+# existingClaim: nenhum PVC é criado; os volumes apontam para o claim existente,
+# inclusive no StatefulSet (sem volumeClaimTemplates). volumeName sem
+# storageClass gera storageClassName "".
+persistence:
+  enabled: true
+  existingClaim: "{{ .Release.Name }}-legado"
+cache:
+  enabled: true
+  size: 2Gi
+  volumeName: pv-cache-01
+worker:
+  enabled: true
+  persistence:
+    enabled: true
+    existingClaim: worker-shared

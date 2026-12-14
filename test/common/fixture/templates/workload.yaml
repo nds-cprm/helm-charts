@@ -40,6 +40,10 @@ spec:
         {{- with (include "common.pod.extraVolumes" .) }}
         {{- . | nindent 8 }}
         {{- end }}
+        {{- if .Values.persistence }}
+        {{- include "common.pvc.volume" (dict "context" $ "name" "data") | nindent 8 }}
+        {{- include "common.pvc.volume" (dict "context" $ "name" "cache" "nameSuffix" "cache" "persistence" .Values.cache) | nindent 8 }}
+        {{- end }}
       {{- $init := "" }}
       {{- with .Values.waitFor }}
       {{- $init = include "common.initContainers.waitFor" (merge (dict "context" $) .) }}
@@ -74,6 +78,12 @@ spec:
               mountPath: /config
             {{- with (include "common.container.extraVolumeMounts" .) }}
             {{- . | nindent 12 }}
+            {{- end }}
+            {{- if .Values.persistence }}
+            - name: data
+              mountPath: /data
+            - name: cache
+              mountPath: /cache
             {{- end }}
         {{- with (include "common.pod.extraContainers" .) }}
         {{- . | nindent 8 }}
