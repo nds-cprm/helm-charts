@@ -41,8 +41,8 @@ Parâmetros opcionais (dict):
   headless   true para clusterIP: None
 */}}
 {{- define "common.service" -}}
-{{- $root := . }}{{- $values := .Values }}{{- $params := dict }}
-{{- if hasKey . "context" }}{{- $root = .context }}{{- $values = .values | default $root.Values }}{{- $params = . }}{{- end -}}
+{{- $root := . }}{{- $values := dict }}{{- $params := dict }}
+{{- if hasKey . "context" }}{{- $root = .context }}{{- $values = get . "values" | default $root.Values }}{{- $params = . }}{{- else }}{{- $values = .Values }}{{- end -}}
 {{- $svc := $values.service | default dict }}
 {{- $ports := $params.ports | default (list (dict "name" "http" "port" $svc.port "targetPort" "http" "nodePort" $svc.nodePort)) }}
 {{- $name := include "common.names.fullname" . }}
@@ -86,8 +86,8 @@ Values: <values>.autoscaling.{enabled,minReplicas,maxReplicas,
 Parâmetro opcional: kind (padrão "Deployment").
 */}}
 {{- define "common.hpa" -}}
-{{- $root := . }}{{- $values := .Values }}{{- $params := dict }}
-{{- if hasKey . "context" }}{{- $root = .context }}{{- $values = .values | default $root.Values }}{{- $params = . }}{{- end -}}
+{{- $root := . }}{{- $values := dict }}{{- $params := dict }}
+{{- if hasKey . "context" }}{{- $root = .context }}{{- $values = get . "values" | default $root.Values }}{{- $params = . }}{{- else }}{{- $values = .Values }}{{- end -}}
 {{- $as := $values.autoscaling | default dict }}
 {{- if $as.enabled -}}
 apiVersion: autoscaling/v2
@@ -133,8 +133,8 @@ ou nome da porta.
 Parâmetros opcionais (dict): serviceName, servicePort (padrões do chart).
 */}}
 {{- define "common.ingress" -}}
-{{- $root := . }}{{- $values := .Values }}{{- $params := dict }}
-{{- if hasKey . "context" }}{{- $root = .context }}{{- $values = .values | default $root.Values }}{{- $params = . }}{{- end -}}
+{{- $root := . }}{{- $values := dict }}{{- $params := dict }}
+{{- if hasKey . "context" }}{{- $root = .context }}{{- $values = get . "values" | default $root.Values }}{{- $params = . }}{{- else }}{{- $values = .Values }}{{- end -}}
 {{- $ing := $values.ingress | default dict }}
 {{- if $ing.enabled }}
 {{- $fullName := include "common.names.fullname" . }}
@@ -191,11 +191,12 @@ spec:
 {{/*
 Pod de teste do "helm test": faz um wget no Service.
 Parâmetros opcionais (dict): port (padrão <values>.service.port),
-path (padrão ""), image (padrão "busybox").
+path (padrão ""), image (padrão "docker.io/library/busybox:1.38").
+Roda como não-root (UID 65534 fora do OpenShift) e com filesystem somente leitura.
 */}}
 {{- define "common.testConnection" -}}
-{{- $root := . }}{{- $values := .Values }}{{- $params := dict }}
-{{- if hasKey . "context" }}{{- $root = .context }}{{- $values = .values | default $root.Values }}{{- $params = . }}{{- end -}}
+{{- $root := . }}{{- $values := dict }}{{- $params := dict }}
+{{- if hasKey . "context" }}{{- $root = .context }}{{- $values = get . "values" | default $root.Values }}{{- $params = . }}{{- else }}{{- $values = .Values }}{{- end -}}
 {{- $fullName := include "common.names.fullname" . }}
 {{- $port := $params.port | default ($values.service | default dict).port -}}
 apiVersion: v1
@@ -207,10 +208,15 @@ metadata:
   annotations:
     "helm.sh/hook": test
 spec:
+  {{- /* UID fixo só fora do OpenShift: lá a adaptação o remove e a SCC atribui. */}}
+  securityContext:
+    {{- include "common.securityContext.pod" (dict "context" $root "podSecurityContext" (dict "runAsUser" 65534 "runAsGroup" 65534)) | nindent 4 }}
   containers:
     - name: wget
-      image: {{ $params.image | default "busybox" }}
+      image: {{ $params.image | default "docker.io/library/busybox:1.38" }}
+      securityContext:
+        {{- include "common.securityContext.container" (dict "context" $root "securityContext" (dict "readOnlyRootFilesystem" true)) | nindent 8 }}
       command: ['wget']
-      args: ['{{ $fullName }}:{{ $port }}{{ $params.path | default "" }}']
+      args: ['-q', '-O', '/dev/null', '{{ $fullName }}:{{ $port }}{{ $params.path | default "" }}']
   restartPolicy: Never
 {{- end }}

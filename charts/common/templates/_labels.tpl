@@ -19,7 +19,7 @@ helper quebra o "helm upgrade" de releases existentes.
 */}}
 {{- define "common.labels.matchLabels" -}}
 {{- $root := . }}{{- $component := "" }}
-{{- if hasKey . "context" }}{{- $root = .context }}{{- $component = .component | default "" }}{{- end -}}
+{{- if hasKey . "context" }}{{- $root = .context }}{{- $component = get . "component" | default "" }}{{- end -}}
 app.kubernetes.io/name: {{ include "common.names.name" $root }}
 app.kubernetes.io/instance: {{ $root.Release.Name }}
 {{- if $component }}

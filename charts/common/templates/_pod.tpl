@@ -13,8 +13,8 @@ imagePullSecrets: aceita lista de nomes ou de objetos {name: ...}.
 Usa <values>.imagePullSecrets ou, se ausente, .Values.imagePullSecrets da raiz.
 */}}
 {{- define "common.pod.imagePullSecrets" -}}
-{{- $root := . }}{{- $values := .Values }}
-{{- if hasKey . "context" }}{{- $root = .context }}{{- $values = .values | default $root.Values }}{{- end -}}
+{{- $root := . }}{{- $values := dict }}
+{{- if hasKey . "context" }}{{- $root = .context }}{{- $values = get . "values" | default $root.Values }}{{- else }}{{- $values = .Values }}{{- end -}}
 {{- $secrets := $values.imagePullSecrets | default $root.Values.imagePullSecrets }}
 {{- if $secrets -}}
 imagePullSecrets:
@@ -37,8 +37,8 @@ priorityClassName de <values>. Os valores passam por "tpl".
 {{- end }}
 
 {{- define "common.pod.scheduling.render" -}}
-{{- $root := . }}{{- $values := .Values }}
-{{- if hasKey . "context" }}{{- $root = .context }}{{- $values = .values | default $root.Values }}{{- end -}}
+{{- $root := . }}{{- $values := dict }}
+{{- if hasKey . "context" }}{{- $root = .context }}{{- $values = get . "values" | default $root.Values }}{{- else }}{{- $values = .Values }}{{- end -}}
 {{- with $values.nodeSelector }}
 nodeSelector:
   {{- include "common.tplvalues.render" (dict "value" . "context" $root) | nindent 2 }}

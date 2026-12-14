@@ -25,8 +25,8 @@ Values: <values>.extraHosts (lista de HostAlias: ip, hostnames).
 Retorna o bloco completo, incluindo a chave "hostAliases:".
 */}}
 {{- define "common.pod.hostAliases" -}}
-{{- $root := . }}{{- $values := .Values }}
-{{- if hasKey . "context" }}{{- $root = .context }}{{- $values = .values | default $root.Values }}{{- end -}}
+{{- $root := . }}{{- $values := dict }}
+{{- if hasKey . "context" }}{{- $root = .context }}{{- $values = get . "values" | default $root.Values }}{{- else }}{{- $values = .Values }}{{- end -}}
 {{- with $values.extraHosts -}}
 hostAliases:
   {{- include "common.tplvalues.render" (dict "value" . "context" $root) | nindent 2 }}
@@ -37,8 +37,8 @@ hostAliases:
 Itens de volumes extras. Values: <values>.extraVolumes (lista de Volume).
 */}}
 {{- define "common.pod.extraVolumes" -}}
-{{- $root := . }}{{- $values := .Values }}
-{{- if hasKey . "context" }}{{- $root = .context }}{{- $values = .values | default $root.Values }}{{- end -}}
+{{- $root := . }}{{- $values := dict }}
+{{- if hasKey . "context" }}{{- $root = .context }}{{- $values = get . "values" | default $root.Values }}{{- else }}{{- $values = .Values }}{{- end -}}
 {{- with $values.extraVolumes }}
 {{- include "common.tplvalues.render" (dict "value" . "context" $root) }}
 {{- end }}
@@ -48,8 +48,8 @@ Itens de volumes extras. Values: <values>.extraVolumes (lista de Volume).
 Itens de volumeMounts extras. Values: <values>.extraVolumeMounts (lista de VolumeMount).
 */}}
 {{- define "common.container.extraVolumeMounts" -}}
-{{- $root := . }}{{- $values := .Values }}
-{{- if hasKey . "context" }}{{- $root = .context }}{{- $values = .values | default $root.Values }}{{- end -}}
+{{- $root := . }}{{- $values := dict }}
+{{- if hasKey . "context" }}{{- $root = .context }}{{- $values = get . "values" | default $root.Values }}{{- else }}{{- $values = .Values }}{{- end -}}
 {{- with $values.extraVolumeMounts }}
 {{- include "common.tplvalues.render" (dict "value" . "context" $root) }}
 {{- end }}
@@ -72,8 +72,8 @@ Valores numéricos ou booleanos em "value" são convertidos para string, como o
 Kubernetes exige.
 */}}
 {{- define "common.container.extraEnv" -}}
-{{- $root := . }}{{- $values := .Values }}
-{{- if hasKey . "context" }}{{- $root = .context }}{{- $values = .values | default $root.Values }}{{- end -}}
+{{- $root := . }}{{- $values := dict }}
+{{- if hasKey . "context" }}{{- $root = .context }}{{- $values = get . "values" | default $root.Values }}{{- else }}{{- $values = .Values }}{{- end -}}
 {{- $env := list }}
 {{- range $values.extraEnv }}
 {{- if hasKey . "value" }}
@@ -99,8 +99,8 @@ variáveis de ambiente). Values: <values>.extraEnvFrom (lista de EnvFromSource):
       prefix: APP_
 */}}
 {{- define "common.container.extraEnvFrom" -}}
-{{- $root := . }}{{- $values := .Values }}
-{{- if hasKey . "context" }}{{- $root = .context }}{{- $values = .values | default $root.Values }}{{- end -}}
+{{- $root := . }}{{- $values := dict }}
+{{- if hasKey . "context" }}{{- $root = .context }}{{- $values = get . "values" | default $root.Values }}{{- else }}{{- $values = .Values }}{{- end -}}
 {{- with $values.extraEnvFrom }}
 {{- include "common.tplvalues.render" (dict "value" . "context" $root) }}
 {{- end }}

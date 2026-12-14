@@ -35,6 +35,9 @@ Todo helper aceita:
 | `common.pod.imagePullSecrets` | bloco `imagePullSecrets` (aceita nomes ou objetos) |
 | `common.pod.scheduling` | `nodeSelector`, `affinity`, `tolerations`, `topologySpreadConstraints`, `priorityClassName` |
 | `common.tplvalues.render` | renderiza um value aplicando `tpl` |
+| `common.securityContext.pod` | securityContext do pod: defaults `runAsNonRoot: true` e `seccompProfile: RuntimeDefault`, combinados com `podSecurityContext` |
+| `common.securityContext.container` | securityContext do container: defaults `allowPrivilegeEscalation: false` e `capabilities.drop: [ALL]`, combinados com `securityContext` |
+| `common.compatibility.isOpenshift` | `"true"` se o cluster expõe `security.openshift.io/v1` |
 | `common.pod.hostAliases` | bloco `hostAliases` a partir do value `extraHosts` |
 | `common.pod.extraVolumes` | itens de `extraVolumes` |
 | `common.container.extraVolumeMounts` | itens de `extraVolumeMounts` |
@@ -69,6 +72,22 @@ Os helpers `extra*` retornam só os itens da lista, sem a chave, para que o char
 ```
 
 Todos os valores passam por `tpl`. Por exemplo, `secretRef: {name: "{{ .Release.Name }}-secrets"}` funciona.
+
+## securityContext e OpenShift
+
+Nenhum container roda como root. Os helpers `common.securityContext.*` aplicam defaults seguros e combinam com os values chave a chave: cada chave informada substitui a do default inteira. Para adicionar uma capability, repita o `drop: [ALL]`.
+
+Em OpenShift/OKD, `runAsUser`, `runAsGroup`, `fsGroup` e `seLinuxOptions` são removidos, porque a SCC `restricted-v2` atribui um UID do range do namespace. Isso permite usar o mesmo values no minikube, onde pode ser preciso fixar `fsGroup`. O controle fica em `global.openshift.adaptSecurityContext`:
+
+| Valor | Comportamento |
+|---|---|
+| `auto` (padrão) | adapta quando o cluster expõe a API `security.openshift.io/v1` |
+| `force` | sempre adapta |
+| `disabled` | nunca adapta |
+
+Por ser `global`, o valor definido no chart pai também vale para os subcharts. Com `helm template` fora do cluster, use `--api-versions security.openshift.io/v1` ou `force`. O Argo CD já informa as APIs do cluster de destino.
+
+A imagem precisa ter `USER` numérico diferente de 0 (exigência do `runAsNonRoot` fora do OpenShift) e funcionar com UID arbitrário e grupo 0.
 
 ## Recursos completos
 

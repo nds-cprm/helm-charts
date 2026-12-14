@@ -45,7 +45,7 @@ Com "component", acrescenta "-<component>".
 */}}
 {{- define "common.names.fullname" -}}
 {{- $root := . }}{{- $component := "" }}
-{{- if hasKey . "context" }}{{- $root = .context }}{{- $component = .component | default "" }}{{- end -}}
+{{- if hasKey . "context" }}{{- $root = .context }}{{- $component = get . "component" | default "" }}{{- end -}}
 {{- $fullname := "" }}
 {{- if $root.Values.fullnameOverride }}
 {{- $fullname = $root.Values.fullnameOverride }}

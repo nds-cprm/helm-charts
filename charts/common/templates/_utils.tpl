@@ -20,12 +20,13 @@ Lê <values>.image, ou o parâmetro "image" do dict:
   {{ include "common.images.image" (dict "context" $ "image" .Values.sidecar.image) }}
 */}}
 {{- define "common.images.image" -}}
-{{- $root := . }}{{- $values := .Values }}{{- $image := dict }}
+{{- $root := . }}{{- $image := dict }}
 {{- if hasKey . "context" }}
-{{- $root = .context }}{{- $values = .values | default $root.Values }}
-{{- $image = .image | default $values.image }}
+{{- $root = .context }}
+{{- $values := get . "values" | default $root.Values }}
+{{- $image = get . "image" | default $values.image }}
 {{- else }}
-{{- $image = $values.image }}
+{{- $image = .Values.image }}
 {{- end }}
 {{- $repository := $image.repository }}
 {{- if $image.registry }}
