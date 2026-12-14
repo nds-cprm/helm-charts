@@ -1,9 +1,13 @@
 apiVersion: v2
 name: common
 description: |-
-  Biblioteca de helpers compartilhados pelos charts deste repositório: nomes,
-  labels, imagem, fragmentos do Pod e recursos padronizados (Service, Ingress,
-  HPA, ServiceAccount, teste de conexão).
+  Biblioteca de helpers compartilhados pelos charts deste repositório:
+  nomes, labels e imagem (com global.imageRegistry); fragmentos do Pod
+  (securityContext não-root com adaptação ao OpenShift/OKD, extras de env,
+  volumes e hosts, init containers, sidecars e espera por dependências);
+  e recursos padronizados (Service, ServiceAccount, Ingress, HPA,
+  PodDisruptionBudget, PersistentVolumeClaim, Secret com existingSecret e
+  teste de conexão).
 type: library
 version: 0.2.0
 kubeVersion: ">=1.23.0-0"

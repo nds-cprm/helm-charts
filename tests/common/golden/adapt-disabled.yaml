@@ -2,10 +2,10 @@
 apiVersion: v1
 kind: Secret
 metadata:
-  name: ci-web-auth
+  name: ci-fixture-auth
   labels:
     helm.sh/chart: fixture-0.0.0
-    app.kubernetes.io/name: web
+    app.kubernetes.io/name: fixture
     app.kubernetes.io/instance: ci
     app.kubernetes.io/version: "1.0.0"
     app.kubernetes.io/managed-by: Helm
@@ -17,10 +17,10 @@ data:
 apiVersion: v1
 kind: ConfigMap
 metadata:
-  name: ci-web-config
+  name: ci-fixture-config
   labels:
     helm.sh/chart: fixture-0.0.0
-    app.kubernetes.io/name: web
+    app.kubernetes.io/name: fixture
     app.kubernetes.io/instance: ci
     app.kubernetes.io/version: "1.0.0"
     app.kubernetes.io/managed-by: Helm
@@ -30,31 +30,36 @@ data:
 apiVersion: v1
 kind: ConfigMap
 metadata:
-  name: ci-web-helpers
+  name: ci-fixture-helpers
 data:
-  name: "web"
-  fullname: "ci-web"
-  fullnameWorker: "ci-web-worker"
+  name: "fixture"
+  fullname: "ci-fixture"
+  fullnameWorker: "ci-fixture-worker"
   chart: "fixture-0.0.0"
-  serviceAccountName: "existing"
+  serviceAccountName: "default"
   image: "example.org/app:1.0.0"
   imageWorker: "example.org/worker:2.0"
-  isOpenshift: ""
+  isOpenshift: "true"
   adaptSecurityContext: ""
-  secretName: "ci-web-auth"
-  secretNameWorker: "ci-web-worker"
+  secretName: "ci-fixture-auth"
+  secretNameWorker: "ci-fixture-worker"
   secretKeyMapped: "password"
   generatedLength: "12"
   generatedDefaultLength: "24"
   tplvalues: "ci-common-test"
+  versionLabel: "1.0.0"
+  versionLabelBuild: "1.0.0_build.7"
+  versionLabelLong: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  versionLabelOdd: "v2__beta__rc1"
+  versionLabelEmpty: ""
 ---
 apiVersion: v1
 kind: Service
 metadata:
-  name: ci-web
+  name: ci-fixture
   labels:
     helm.sh/chart: fixture-0.0.0
-    app.kubernetes.io/name: web
+    app.kubernetes.io/name: fixture
     app.kubernetes.io/instance: ci
     app.kubernetes.io/version: "1.0.0"
     app.kubernetes.io/managed-by: Helm
@@ -66,16 +71,16 @@ spec:
       protocol: TCP
       name: http
   selector:
-    app.kubernetes.io/name: web
+    app.kubernetes.io/name: fixture
     app.kubernetes.io/instance: ci
 ---
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: ci-web
+  name: ci-fixture
   labels:
     helm.sh/chart: fixture-0.0.0
-    app.kubernetes.io/name: web
+    app.kubernetes.io/name: fixture
     app.kubernetes.io/instance: ci
     app.kubernetes.io/version: "1.0.0"
     app.kubernetes.io/managed-by: Helm
@@ -83,47 +88,47 @@ spec:
   replicas: 1
   selector:
     matchLabels:
-      app.kubernetes.io/name: web
+      app.kubernetes.io/name: fixture
       app.kubernetes.io/instance: ci
   template:
     metadata:
       annotations:
-        checksum/configmap: da4c119178b6783a93e52adcde7cb3dc407dde79754fdef6275f65b338515989
-        checksum/secret: 181a506ff4619ddb831ddd6cc584609fa0cf7b38ac0734ccb19abfe3f769df0e
+        checksum/configmap: ab4361826026e677a0880e65703cf1138f68b1035f2b78f3b871963a45a18fa1
+        checksum/secret: 26774952a33e8782dab78e2f60015c6e2e1394e9229969b3564c84399d56394f
       labels:
-        app.kubernetes.io/name: web
+        app.kubernetes.io/name: fixture
         app.kubernetes.io/instance: ci
     spec:
-      serviceAccountName: existing
+      serviceAccountName: default
       automountServiceAccountToken: false
       securityContext:
-        runAsNonRoot: false
+        fsGroup: 2000
+        runAsNonRoot: true
+        runAsUser: 1000
         seccompProfile:
           type: RuntimeDefault
       volumes:
         - name: config
           configMap:
-            name: ci-web-config
+            name: ci-fixture-config
       containers:
         - name: app
           image: "example.org/app:1.0.0"
           securityContext:
-            allowPrivilegeEscalation: true
+            allowPrivilegeEscalation: false
             capabilities:
-              add:
-              - NET_BIND_SERVICE
               drop:
               - ALL
           env:
             - name: APP_PASSWORD
               valueFrom:
                 secretKeyRef:
-                  name: ci-web-auth
+                  name: ci-fixture-auth
                   key: password
             - name: API_TOKEN
               valueFrom:
                 secretKeyRef:
-                  name: ci-web-auth
+                  name: ci-fixture-auth
                   key: api-token
                   optional: true
           volumeMounts:
@@ -137,7 +142,7 @@ spec:
 apiVersion: v1
 kind: Pod
 metadata:
-  name: "ci-web-test-connection"
+  name: "ci-fixture-test-connection"
   labels:
     helm.sh/chart: fixture-0.0.0
     app.kubernetes.io/instance: ci
@@ -164,5 +169,5 @@ spec:
           - ALL
         readOnlyRootFilesystem: true
       command: ['wget']
-      args: ['-q', '-O', '/dev/null', 'ci-web:8080']
+      args: ['-q', '-O', '/dev/null', 'ci-fixture:8080']
   restartPolicy: Never

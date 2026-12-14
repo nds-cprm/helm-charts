@@ -30,6 +30,7 @@ Todo helper aceita:
 | `common.names.chart` | valor do label `helm.sh/chart` |
 | `common.names.serviceAccountName` | nome da ServiceAccount (`serviceAccount.create/name`) |
 | `common.labels.standard` | labels padrão do Helm |
+| `common.labels.version` | valor do label `app.kubernetes.io/version` (o `appVersion` ajustado às regras de label: `+` e caracteres inválidos viram `_`, até 63 caracteres) |
 | `common.labels.matchLabels` | labels de seleção (**imutáveis** em Deployment/StatefulSet) |
 | `common.images.image` | `[registry/]repository(:tag\|@digest)`; a tag padrão é o `appVersion`; falha com mensagem clara (citando o componente) sem `image.repository`. Use aspas em tags numéricas (`tag: "1.30"`): sem aspas o YAML lê `1.3` |
 | `common.pod.imagePullSecrets` | bloco `imagePullSecrets` (aceita nomes ou objetos) |
@@ -270,7 +271,7 @@ O template do chart fica com uma linha, por exemplo `{{- include "common.service
 | `common.pdb` | `pdb.{enabled,minAvailable,maxUnavailable,unhealthyPodEvictionPolicy}`; sem limites usa `maxUnavailable: 1`; falha se `minAvailable` >= réplicas fixas | — |
 | `common.testConnection` | `service.port` | `port`, `path`, `image` |
 
-O pod de teste não monta o token da ServiceAccount e não leva `app.kubernetes.io/name`, para não casar com o selector do Service e do PDB (senão viraria endpoint do Service durante o teste). Em vez disso, usa `app.kubernetes.io/component: test`, ou `<componente>-test`.
+O pod de teste usa os `imagePullSecrets` do chart, não monta o token da ServiceAccount e não leva `app.kubernetes.io/name`, para não casar com o selector do Service e do PDB (senão viraria endpoint do Service durante o teste). Em vez disso, usa `app.kubernetes.io/component: test`, ou `<componente>-test`.
 
 ## Regras de evolução
 

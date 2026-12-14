@@ -40,13 +40,18 @@ data:
   image: "example.org/app:1.0.0"
   imageWorker: "example.org/worker:2.0"
   isOpenshift: ""
-  adaptSecurityContext: ""
+  adaptSecurityContext: "true"
   secretName: "ci-fixture-auth"
   secretNameWorker: "ci-fixture-worker"
   secretKeyMapped: "password"
   generatedLength: "12"
   generatedDefaultLength: "24"
   tplvalues: "ci-common-test"
+  versionLabel: "1.0.0"
+  versionLabelBuild: "1.0.0_build.7"
+  versionLabelLong: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  versionLabelOdd: "v2__beta__rc1"
+  versionLabelEmpty: ""
 ---
 apiVersion: v1
 kind: Service
@@ -147,9 +152,7 @@ metadata:
 spec:
   automountServiceAccountToken: false
   securityContext:
-    runAsGroup: 65534
     runAsNonRoot: true
-    runAsUser: 65534
     seccompProfile:
       type: RuntimeDefault
   containers:

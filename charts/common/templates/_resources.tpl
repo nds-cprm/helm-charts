@@ -257,6 +257,8 @@ Pod de teste do "helm test": faz um wget no Service.
 Parâmetros opcionais (dict): port (padrão <values>.service.port),
 path (padrão ""), image (padrão "docker.io/library/busybox:1.38").
 Roda como não-root (UID 65534 fora do OpenShift) e com filesystem somente leitura.
+Usa os mesmos imagePullSecrets do chart (necessário com global.imageRegistry
+apontando para um mirror privado).
 Labels: não leva app.kubernetes.io/name, para não casar com o selector do
 Service, do PDB e do Deployment (senão o pod de teste viraria endpoint do
 Service durante o teste); usa app.kubernetes.io/component: test (ou
@@ -276,14 +278,17 @@ metadata:
     helm.sh/chart: {{ include "common.names.chart" $root }}
     app.kubernetes.io/instance: {{ $root.Release.Name }}
     app.kubernetes.io/component: {{ ternary (printf "%s-test" $component) "test" (ne $component "") }}
-    {{- if $root.Chart.AppVersion }}
-    app.kubernetes.io/version: {{ $root.Chart.AppVersion | quote }}
+    {{- with (include "common.labels.version" $root) }}
+    app.kubernetes.io/version: {{ . | quote }}
     {{- end }}
     app.kubernetes.io/managed-by: {{ $root.Release.Service }}
   annotations:
     "helm.sh/hook": test
 spec:
   automountServiceAccountToken: false
+  {{- with (include "common.pod.imagePullSecrets" .) }}
+  {{- . | nindent 2 }}
+  {{- end }}
   {{- /* UID fixo só fora do OpenShift: lá a adaptação o remove e a SCC atribui. */}}
   securityContext:
     {{- include "common.securityContext.pod" (dict "context" $root "podSecurityContext" (dict "runAsUser" 65534 "runAsGroup" 65534)) | nindent 4 }}

@@ -37,8 +37,8 @@ data:
   fullnameWorker: "ci-fixture-worker"
   chart: "fixture-0.0.0"
   serviceAccountName: "default"
-  image: "example.org/app:1.0.0"
-  imageWorker: "example.org/worker:2.0"
+  image: "mirror.example.org/proxy/team/app:2.1"
+  imageWorker: "mirror.example.org/proxy/worker@sha256:abc"
   isOpenshift: ""
   adaptSecurityContext: ""
   secretName: "ci-fixture-auth"
@@ -47,6 +47,11 @@ data:
   generatedLength: "12"
   generatedDefaultLength: "24"
   tplvalues: "ci-common-test"
+  versionLabel: "1.0.0"
+  versionLabelBuild: "1.0.0_build.7"
+  versionLabelLong: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  versionLabelOdd: "v2__beta__rc1"
+  versionLabelEmpty: ""
 ---
 apiVersion: v1
 kind: Service
@@ -176,10 +181,10 @@ spec:
           - name: WAIT_TIMEOUT
             value: "300"
           - name: WAIT_HOST
-            value: ci-db
+            value: db
           - name: WAIT_PORT
             value: "5432"
-          image: docker.io/library/busybox:1.38
+          image: mirror.example.org/proxy/library/busybox:1.38
           imagePullPolicy: IfNotPresent
           name: wait-db
           securityContext:
@@ -191,29 +196,9 @@ spec:
             runAsGroup: 65534
             runAsNonRoot: true
             runAsUser: 65534
-        - args:
-          - --target
-          - 'ci'
-          image: example.org/migrate:1.0
-          name: migrate
-          securityContext:
-            allowPrivilegeEscalation: false
-            capabilities:
-              drop:
-              - ALL
-            readOnlyRootFilesystem: true
-            runAsUser: 1000
-        - image: example.org/shipper:2.0
-          name: log-shipper
-          restartPolicy: Always
-          securityContext:
-            allowPrivilegeEscalation: false
-            capabilities:
-              drop:
-              - ALL
       containers:
         - name: app
-          image: "example.org/app:1.0.0"
+          image: "mirror.example.org/proxy/team/app:2.1"
           securityContext:
             allowPrivilegeEscalation: false
             capabilities:
@@ -234,16 +219,11 @@ spec:
           volumeMounts:
             - name: config
               mountPath: /config
-        - image: example.org/exporter:3.0
-          name: metrics
-          ports:
-          - containerPort: 9100
-            name: metrics
+        - image: docker.io/library/busybox:1.38
+          name: sidecar
           securityContext:
             allowPrivilegeEscalation: false
             capabilities:
-              add:
-              - NET_BIND_SERVICE
               drop:
               - ALL
 ---
@@ -280,85 +260,23 @@ spec:
           type: RuntimeDefault
       initContainers:
         - name: init
-          image: "example.org/init:0.1"
+          image: "mirror.example.org/proxy/init:0.1"
           securityContext:
             allowPrivilegeEscalation: false
             capabilities:
               drop:
               - ALL
             readOnlyRootFilesystem: true
-        - command:
-          - sh
-          - -c
-          - |
-            start=$(date +%s)
-            until wget -q --spider -T 5 "$WAIT_URL" >/dev/null 2>&1; do
-              if [ "$WAIT_TIMEOUT" -gt 0 ] && [ $(( $(date +%s) - start )) -ge "$WAIT_TIMEOUT" ]; then
-                echo "$WAIT_URL indisponível após ${WAIT_TIMEOUT}s" >&2
-                exit 1
-              fi
-              echo "aguardando $WAIT_URL..."
-              sleep "$WAIT_INTERVAL"
-            done
-            echo "$WAIT_URL disponível"
-          env:
-          - name: WAIT_INTERVAL
-            value: "5"
-          - name: WAIT_TIMEOUT
-            value: "0"
-          - name: WAIT_URL
-            value: http://ci-api:8080/health
-          image: example.org/tools:1.0
-          imagePullPolicy: IfNotPresent
-          name: wait-api
-          resources:
-            limits:
-              memory: 32Mi
-          securityContext:
-            allowPrivilegeEscalation: false
-            capabilities:
-              drop:
-              - ALL
-            readOnlyRootFilesystem: true
-            runAsGroup: 65534
-            runAsNonRoot: true
-            runAsUser: 65534
-        - image: example.org/shared:1.0
-          name: shared-init
-          securityContext:
-            allowPrivilegeEscalation: false
-            capabilities:
-              drop:
-              - ALL
-        - image: example.org/worker-init:1.0
-          name: worker-init
-          securityContext:
-            allowPrivilegeEscalation: false
-            capabilities:
-              drop:
-              - ALL
       containers:
         - name: worker
-          image: "example.org/worker:2.0"
+          image: "mirror.example.org/proxy/worker@sha256:abc"
           securityContext:
             allowPrivilegeEscalation: false
             capabilities:
               drop:
               - ALL
-        - image: example.org/exporter:3.0
-          name: metrics
-          ports:
-          - containerPort: 9100
-            name: metrics
-          securityContext:
-            allowPrivilegeEscalation: false
-            capabilities:
-              add:
-              - NET_BIND_SERVICE
-              drop:
-              - ALL
-        - image: example.org/sidecar:1.0
-          name: worker-sidecar
+        - image: docker.io/library/busybox:1.38
+          name: sidecar
           securityContext:
             allowPrivilegeEscalation: false
             capabilities:
@@ -393,7 +311,7 @@ spec:
       type: RuntimeDefault
   containers:
     - name: wget
-      image: docker.io/library/busybox:1.38
+      image: mirror.example.org/proxy/library/busybox:1.38
       securityContext:
         allowPrivilegeEscalation: false
         capabilities:
@@ -427,7 +345,7 @@ spec:
       type: RuntimeDefault
   containers:
     - name: wget
-      image: docker.io/library/busybox:1.38
+      image: mirror.example.org/proxy/library/busybox:1.38
       securityContext:
         allowPrivilegeEscalation: false
         capabilities:

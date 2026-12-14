@@ -47,30 +47,30 @@ data:
   generatedLength: "12"
   generatedDefaultLength: "24"
   tplvalues: "ci-common-test"
+  versionLabel: "1.0.0"
+  versionLabelBuild: "1.0.0_build.7"
+  versionLabelLong: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  versionLabelOdd: "v2__beta__rc1"
+  versionLabelEmpty: ""
 ---
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
-  name: ci-fixture
+  name: ci-fixture-cache
   labels:
     helm.sh/chart: fixture-0.0.0
     app.kubernetes.io/name: fixture
     app.kubernetes.io/instance: ci
     app.kubernetes.io/version: "1.0.0"
     app.kubernetes.io/managed-by: Helm
-    example.org/release: 'ci'
-    example.org/tier: data
-  annotations:
-    helm.sh/resource-policy: keep
-    example.org/owner: 'ci'
 spec:
   accessModes:
-    - ReadWriteMany
-  volumeMode: Filesystem
+    - ReadWriteOnce
   storageClassName: ""
+  volumeName: "pv-cache-01"
   resources:
     requests:
-      storage: "10Gi"
+      storage: "2Gi"
 ---
 apiVersion: v1
 kind: Service
@@ -181,10 +181,10 @@ spec:
             name: ci-fixture-config
         - name: data
           persistentVolumeClaim:
-            claimName: ci-fixture
+            claimName: ci-legado
         - name: cache
-          emptyDir:
-            sizeLimit: 1Gi
+          persistentVolumeClaim:
+            claimName: ci-fixture-cache
       containers:
         - name: app
           image: "example.org/app:1.0.0"
@@ -253,6 +253,10 @@ spec:
               drop:
               - ALL
             readOnlyRootFilesystem: true
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: worker-shared
       containers:
         - name: worker
           image: "example.org/worker:2.0"
@@ -261,22 +265,6 @@ spec:
             capabilities:
               drop:
               - ALL
-  volumeClaimTemplates:
-    - metadata:
-        name: data
-        labels:
-          app.kubernetes.io/name: fixture
-          app.kubernetes.io/instance: ci
-          app.kubernetes.io/component: worker
-        annotations:
-          example.org/backup: "true"
-      spec:
-        accessModes:
-          - ReadWriteOnce
-        storageClassName: "fast-common-test"
-        resources:
-          requests:
-            storage: "5Gi"
 ---
 ---
 ---

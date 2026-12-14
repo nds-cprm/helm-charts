@@ -37,16 +37,21 @@ data:
   fullnameWorker: "ci-fixture-worker"
   chart: "fixture-0.0.0"
   serviceAccountName: "default"
-  image: "mirror.example.org/proxy/team/app:2.1"
-  imageWorker: "mirror.example.org/proxy/worker@sha256:abc"
-  isOpenshift: ""
-  adaptSecurityContext: ""
+  image: "example.org/app:1.0.0"
+  imageWorker: "example.org/worker:2.0"
+  isOpenshift: "true"
+  adaptSecurityContext: "true"
   secretName: "ci-fixture-auth"
   secretNameWorker: "ci-fixture-worker"
   secretKeyMapped: "password"
   generatedLength: "12"
   generatedDefaultLength: "24"
   tplvalues: "ci-common-test"
+  versionLabel: "1.0.0"
+  versionLabelBuild: "1.0.0_build.7"
+  versionLabelLong: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  versionLabelOdd: "v2__beta__rc1"
+  versionLabelEmpty: ""
 ---
 apiVersion: v1
 kind: Service
@@ -146,7 +151,7 @@ spec:
         app.kubernetes.io/instance: ci
     spec:
       serviceAccountName: default
-      automountServiceAccountToken: false
+      automountServiceAccountToken: true
       securityContext:
         runAsNonRoot: true
         seccompProfile:
@@ -179,7 +184,7 @@ spec:
             value: db
           - name: WAIT_PORT
             value: "5432"
-          image: mirror.example.org/proxy/library/busybox:1.38
+          image: docker.io/library/busybox:1.38
           imagePullPolicy: IfNotPresent
           name: wait-db
           securityContext:
@@ -188,12 +193,10 @@ spec:
               drop:
               - ALL
             readOnlyRootFilesystem: true
-            runAsGroup: 65534
             runAsNonRoot: true
-            runAsUser: 65534
       containers:
         - name: app
-          image: "mirror.example.org/proxy/team/app:2.1"
+          image: "example.org/app:1.0.0"
           securityContext:
             allowPrivilegeEscalation: false
             capabilities:
@@ -214,7 +217,7 @@ spec:
           volumeMounts:
             - name: config
               mountPath: /config
-        - image: docker.io/library/busybox:1.38
+        - image: example.org/sidecar:1.0
           name: sidecar
           securityContext:
             allowPrivilegeEscalation: false
@@ -255,7 +258,7 @@ spec:
           type: RuntimeDefault
       initContainers:
         - name: init
-          image: "mirror.example.org/proxy/init:0.1"
+          image: "example.org/init:0.1"
           securityContext:
             allowPrivilegeEscalation: false
             capabilities:
@@ -264,13 +267,13 @@ spec:
             readOnlyRootFilesystem: true
       containers:
         - name: worker
-          image: "mirror.example.org/proxy/worker@sha256:abc"
+          image: "example.org/worker:2.0"
           securityContext:
             allowPrivilegeEscalation: false
             capabilities:
               drop:
               - ALL
-        - image: docker.io/library/busybox:1.38
+        - image: example.org/sidecar:1.0
           name: sidecar
           securityContext:
             allowPrivilegeEscalation: false
@@ -299,14 +302,12 @@ metadata:
 spec:
   automountServiceAccountToken: false
   securityContext:
-    runAsGroup: 65534
     runAsNonRoot: true
-    runAsUser: 65534
     seccompProfile:
       type: RuntimeDefault
   containers:
     - name: wget
-      image: mirror.example.org/proxy/library/busybox:1.38
+      image: docker.io/library/busybox:1.38
       securityContext:
         allowPrivilegeEscalation: false
         capabilities:
@@ -333,14 +334,12 @@ metadata:
 spec:
   automountServiceAccountToken: false
   securityContext:
-    runAsGroup: 65534
     runAsNonRoot: true
-    runAsUser: 65534
     seccompProfile:
       type: RuntimeDefault
   containers:
     - name: wget
-      image: mirror.example.org/proxy/library/busybox:1.38
+      image: docker.io/library/busybox:1.38
       securityContext:
         allowPrivilegeEscalation: false
         capabilities:

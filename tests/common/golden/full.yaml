@@ -99,6 +99,11 @@ data:
   generatedLength: "12"
   generatedDefaultLength: "24"
   tplvalues: "ci-common-test"
+  versionLabel: "1.0.0"
+  versionLabelBuild: "1.0.0_build.7"
+  versionLabelLong: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  versionLabelOdd: "v2__beta__rc1"
+  versionLabelEmpty: ""
 ---
 apiVersion: v1
 kind: Service
@@ -457,6 +462,9 @@ metadata:
     "helm.sh/hook": test
 spec:
   automountServiceAccountToken: false
+  imagePullSecrets:
+    - name: plain-secret
+    - name: object-secret
   securityContext:
     runAsGroup: 65534
     runAsNonRoot: true
@@ -490,6 +498,9 @@ metadata:
     "helm.sh/hook": test
 spec:
   automountServiceAccountToken: false
+  imagePullSecrets:
+    - name: plain-secret
+    - name: object-secret
   securityContext:
     runAsGroup: 65534
     runAsNonRoot: true
