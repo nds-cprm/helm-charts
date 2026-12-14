@@ -213,6 +213,7 @@ spec:
       automountServiceAccountToken: true
       securityContext:
         fsGroup: 2000
+        fsGroupChangePolicy: Always
         runAsNonRoot: true
         runAsUser: 1000
         seccompProfile:
@@ -360,6 +361,7 @@ spec:
     spec:
       automountServiceAccountToken: true
       securityContext:
+        fsGroupChangePolicy: OnRootMismatch
         runAsNonRoot: true
         runAsUser: 1001
         seccompProfile:
@@ -466,6 +468,7 @@ spec:
     - name: plain-secret
     - name: object-secret
   securityContext:
+    fsGroupChangePolicy: OnRootMismatch
     runAsGroup: 65534
     runAsNonRoot: true
     runAsUser: 65534
@@ -502,6 +505,7 @@ spec:
     - name: plain-secret
     - name: object-secret
   securityContext:
+    fsGroupChangePolicy: OnRootMismatch
     runAsGroup: 65534
     runAsNonRoot: true
     runAsUser: 65534

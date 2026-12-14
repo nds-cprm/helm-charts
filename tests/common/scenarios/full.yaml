@@ -19,6 +19,7 @@ podAnnotations:
 podSecurityContext:
   fsGroup: 2000
   runAsUser: 1000
+  fsGroupChangePolicy: Always
 securityContext:
   readOnlyRootFilesystem: true
 service:

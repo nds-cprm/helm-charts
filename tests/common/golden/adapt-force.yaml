@@ -102,6 +102,7 @@ spec:
       serviceAccountName: default
       automountServiceAccountToken: false
       securityContext:
+        fsGroupChangePolicy: OnRootMismatch
         runAsNonRoot: true
         seccompProfile:
           type: RuntimeDefault
@@ -152,6 +153,7 @@ metadata:
 spec:
   automountServiceAccountToken: false
   securityContext:
+    fsGroupChangePolicy: OnRootMismatch
     runAsNonRoot: true
     seccompProfile:
       type: RuntimeDefault

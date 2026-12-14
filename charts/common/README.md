@@ -38,7 +38,7 @@ Todo helper aceita:
 | `common.pod.scheduling` | `nodeSelector`, `affinity`, `tolerations`, `topologySpreadConstraints`, `priorityClassName` |
 | `common.images.globalRegistry` | aplica `global.imageRegistry` a uma referência de imagem (string); usado por `common.images.image` e pelo busybox do `helm test` e do `waitFor` |
 | `common.tplvalues.render` | renderiza um value aplicando `tpl` |
-| `common.securityContext.pod` | securityContext do pod: defaults `runAsNonRoot: true` e `seccompProfile: RuntimeDefault`, combinados com `podSecurityContext` |
+| `common.securityContext.pod` | securityContext do pod: defaults `runAsNonRoot: true`, `seccompProfile: RuntimeDefault` e `fsGroupChangePolicy: OnRootMismatch`, combinados com `podSecurityContext` |
 | `common.securityContext.container` | securityContext do container: defaults `allowPrivilegeEscalation: false` e `capabilities.drop: [ALL]`, combinados com `securityContext` |
 | `common.annotations.checksum` | anotações `checksum/<arquivo>` com o sha256 de templates do chart (`files`), para fazer rollout quando um ConfigMap ou Secret muda |
 | `common.compatibility.isOpenshift` | `"true"` se o cluster expõe `security.openshift.io/v1` |
@@ -254,6 +254,8 @@ Em OpenShift/OKD, `runAsUser`, `runAsGroup`, `fsGroup` e `seLinuxOptions` são r
 | `disabled` | nunca adapta |
 
 Por ser `global`, o valor definido no chart pai também vale para os subcharts. Com `helm template` fora do cluster, use `--api-versions security.openshift.io/v1` ou `force`. O Argo CD já informa as APIs do cluster de destino.
+
+`fsGroupChangePolicy: OnRootMismatch` faz parte dos defaults do pod. Com `fsGroup` (que no OpenShift a SCC sempre atribui), o kubelet ajusta dono e permissões de todos os arquivos do volume a cada montagem. Em volumes grandes, como o data dir do geoserver ou o assetstore do dspace, isso atrasa o início do pod. Com `OnRootMismatch`, o ajuste só acontece quando a raiz do volume não tem o grupo certo. Para voltar ao comportamento padrão, use `podSecurityContext.fsGroupChangePolicy: Always`. A adaptação ao OpenShift não remove o campo.
 
 A imagem precisa ter `USER` numérico diferente de 0 (exigência do `runAsNonRoot` fora do OpenShift) e funcionar com UID arbitrário e grupo 0.
 

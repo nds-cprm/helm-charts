@@ -78,6 +78,7 @@ containers extras (common.pod.extraContainers / extraInitContainers).
 runAsNonRoot: true
 seccompProfile:
   type: RuntimeDefault
+fsGroupChangePolicy: OnRootMismatch
 {{- end }}
 
 {{- define "common.securityContext.defaults.container" -}}
@@ -89,7 +90,12 @@ capabilities:
 
 {{/*
 securityContext do Pod. Values: <values>.podSecurityContext.
-Defaults: runAsNonRoot: true, seccompProfile RuntimeDefault.
+Defaults: runAsNonRoot: true, seccompProfile RuntimeDefault e
+fsGroupChangePolicy: OnRootMismatch. Com fsGroup (que no OpenShift a SCC sempre
+atribui), o kubelet ajusta dono e permissões de todos os arquivos do volume a
+cada montagem; com OnRootMismatch, só quando a raiz do volume não tem o grupo
+certo. Isso evita inícios lentos em volumes grandes. Use Always para voltar ao
+comportamento padrão do Kubernetes.
 Parâmetro opcional (dict): podSecurityContext, que substitui o value.
 
   spec:
