@@ -1,0 +1,49 @@
+# Init containers, sidecars e waitFor, com contexto raiz e com o worker
+# (valuesKey "initContainers" + inherit).
+waitFor:
+  name: wait-db
+  host: "{{ .Release.Name }}-db"
+  port: 5432
+extraInitContainers:
+  - name: migrate
+    image: example.org/migrate:1.0
+    args: ["--target", "{{ .Release.Name }}"]
+    securityContext:
+      runAsUser: 1000
+      readOnlyRootFilesystem: true
+  - name: log-shipper
+    image: example.org/shipper:2.0
+    restartPolicy: Always
+extraContainers:
+  - name: metrics
+    image: example.org/exporter:3.0
+    ports:
+      - name: metrics
+        containerPort: 9100
+    securityContext:
+      capabilities:
+        drop: [ALL]
+        add: [NET_BIND_SERVICE]
+# lista "initContainers" da raiz: herdada pelo worker
+initContainers:
+  - name: shared-init
+    image: example.org/shared:1.0
+worker:
+  enabled: true
+  waitFor:
+    name: wait-api
+    url: "http://{{ .Release.Name }}-api:8080/health"
+    interval: 5
+    timeout: 0
+    image: example.org/tools:1.0
+    resources:
+      limits:
+        memory: 32Mi
+  initContainers:
+    - name: shared-init
+      image: example.org/shared:1.0
+    - name: worker-init
+      image: example.org/worker-init:1.0
+  extraContainers:
+    - name: worker-sidecar
+      image: example.org/sidecar:1.0

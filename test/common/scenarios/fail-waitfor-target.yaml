@@ -1,0 +1,6 @@
+# waitFor com url e host ao mesmo tempo.
+waitFor:
+  name: wait-both
+  url: http://x
+  host: x
+  port: 1

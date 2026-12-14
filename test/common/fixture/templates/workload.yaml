@@ -40,6 +40,20 @@ spec:
         {{- with (include "common.pod.extraVolumes" .) }}
         {{- . | nindent 8 }}
         {{- end }}
+      {{- $init := "" }}
+      {{- with .Values.waitFor }}
+      {{- $init = include "common.initContainers.waitFor" (merge (dict "context" $) .) }}
+      {{- end }}
+      {{- $extraInit := include "common.pod.extraInitContainers" . }}
+      {{- if or $init $extraInit }}
+      initContainers:
+        {{- with $init }}
+        {{- . | nindent 8 }}
+        {{- end }}
+        {{- with $extraInit }}
+        {{- . | nindent 8 }}
+        {{- end }}
+      {{- end }}
       containers:
         - name: app
           image: {{ include "common.images.image" . | quote }}
@@ -61,6 +75,9 @@ spec:
             {{- with (include "common.container.extraVolumeMounts" .) }}
             {{- . | nindent 12 }}
             {{- end }}
+        {{- with (include "common.pod.extraContainers" .) }}
+        {{- . | nindent 8 }}
+        {{- end }}
       {{- with (include "common.pod.scheduling" .) }}
       {{- . | nindent 6 }}
       {{- end }}

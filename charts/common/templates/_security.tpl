@@ -71,6 +71,23 @@ Parâmetros: defaults (string YAML), override (map), root (contexto raiz).
 {{- end }}
 
 {{/*
+Defaults de securityContext (YAML). Usados pelos helpers abaixo e pelos
+containers extras (common.pod.extraContainers / extraInitContainers).
+*/}}
+{{- define "common.securityContext.defaults.pod" -}}
+runAsNonRoot: true
+seccompProfile:
+  type: RuntimeDefault
+{{- end }}
+
+{{- define "common.securityContext.defaults.container" -}}
+allowPrivilegeEscalation: false
+capabilities:
+  drop:
+    - ALL
+{{- end }}
+
+{{/*
 securityContext do Pod. Values: <values>.podSecurityContext.
 Defaults: runAsNonRoot: true, seccompProfile RuntimeDefault.
 Parâmetro opcional (dict): podSecurityContext, que substitui o value.
@@ -88,8 +105,7 @@ Parâmetro opcional (dict): podSecurityContext, que substitui o value.
 {{- else }}
 {{- $override = .Values.podSecurityContext }}
 {{- end -}}
-{{- $defaults := "runAsNonRoot: true\nseccompProfile:\n  type: RuntimeDefault" }}
-{{- include "common.securityContext.render" (dict "defaults" $defaults "override" $override "root" $root) }}
+{{- include "common.securityContext.render" (dict "defaults" (include "common.securityContext.defaults.pod" $root) "override" $override "root" $root) }}
 {{- end }}
 
 {{/*
@@ -112,6 +128,5 @@ init containers e sidecars com necessidades próprias).
 {{- else }}
 {{- $override = .Values.securityContext }}
 {{- end -}}
-{{- $defaults := "allowPrivilegeEscalation: false\ncapabilities:\n  drop:\n    - ALL" }}
-{{- include "common.securityContext.render" (dict "defaults" $defaults "override" $override "root" $root) }}
+{{- include "common.securityContext.render" (dict "defaults" (include "common.securityContext.defaults.container" $root) "override" $override "root" $root) }}
 {{- end }}

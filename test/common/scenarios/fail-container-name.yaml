@@ -1,0 +1,3 @@
+# Container extra sem image.
+extraContainers:
+  - name: sem-imagem

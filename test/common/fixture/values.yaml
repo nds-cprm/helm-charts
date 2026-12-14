@@ -27,6 +27,10 @@ extraEnvFrom: []
 extraVolumes: []
 extraVolumeMounts: []
 extraHosts: []
+extraInitContainers: []
+extraContainers: []
+# Parâmetros de common.initContainers.waitFor (vazio = sem espera)
+waitFor: {}
 nodeSelector: {}
 tolerations: []
 affinity: {}
@@ -57,3 +61,7 @@ worker:
     enabled: false
   pdb:
     enabled: false
+  # nome legado (geoserver): lido via valuesKey, herdando da raiz
+  initContainers: []
+  extraContainers: []
+  waitFor: {}

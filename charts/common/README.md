@@ -44,6 +44,9 @@ Todo helper aceita:
 | `common.container.extraVolumeMounts` | itens de `extraVolumeMounts` |
 | `common.container.extraEnv` | itens de `extraEnv` (EnvVar; aceita `valueFrom` de ConfigMap/Secret; `value` convertido para string) |
 | `common.container.extraEnvFrom` | itens de `extraEnvFrom` (`configMapRef`/`secretRef`) |
+| `common.pod.extraInitContainers` | itens de `extraInitContainers`, com os defaults de securityContext do container |
+| `common.pod.extraContainers` | itens de `extraContainers` (sidecars), com os defaults de securityContext do container |
+| `common.initContainers.waitFor` | init container que espera uma dependência por TCP (`host`/`port`) ou HTTP (`url`) |
 
 Os fragmentos de Pod saem vazios quando não há valores. Use-os com `with` para não gerar linhas em branco:
 
@@ -73,6 +76,43 @@ Os helpers `extra*` retornam só os itens da lista, sem a chave, para que o char
 ```
 
 Todos os valores passam por `tpl`. Por exemplo, `secretRef: {name: "{{ .Release.Name }}-secrets"}` funciona.
+
+### Herança entre componentes (`inherit`)
+
+Em charts com vários componentes, o parâmetro `inherit: true` (com contexto em dict) coloca a lista da raiz (`.Values.<chave>`) antes da lista do componente, sem itens repetidos. Vale para todos os helpers `extra*`, `hostAliases` e containers:
+
+```yaml
+{{- include "common.pod.extraVolumes" (dict "context" $ "component" "master" "values" .Values.master "inherit" true) }}
+```
+
+## Init containers e sidecars
+
+`common.pod.extraInitContainers` e `common.pod.extraContainers` leem `extraInitContainers` e `extraContainers` (listas de Container) e retornam os itens. Cada item precisa de `name` e `image` e recebe os defaults do container (`allowPrivilegeEscalation: false`, `capabilities.drop: [ALL]`), combinados chave a chave com o `securityContext` do próprio item. O `securityContext` do container principal não é herdado. A adaptação ao OpenShift também vale.
+
+- **Sidecar clássico** (`extraContainers`): sobe junto com o container principal, sem ordem garantida. Em Job ou CronJob, impede o pod de terminar.
+- **Sidecar nativo** (Kubernetes ≥ 1.29): item de `extraInitContainers` com `restartPolicy: Always`. Sobe antes do principal, fica rodando e termina depois dele.
+- **Imagens com USER root** (busybox, por exemplo) não passam no `runAsNonRoot` do Pod em Kubernetes puro. Informe `securityContext.runAsUser` no item. No OpenShift ele é removido e a SCC atribui o UID.
+- **Values com outro nome:** o parâmetro `valuesKey` lê outra chave. Por exemplo, o geoserver usa `initContainers`: `(dict "context" $ "values" .Values.master "valuesKey" "initContainers" "inherit" true)`.
+
+`common.initContainers.waitFor` gera um init container (busybox:1.38, UID 65534, sistema de arquivos somente leitura) que espera uma dependência:
+
+```yaml
+      initContainers:
+        {{- include "common.initContainers.waitFor" (dict "context" $ "name" "wait-db"
+              "host" (printf "%s-db" .Release.Name) "port" 5432) | nindent 8 }}
+        {{- include "common.initContainers.waitFor" (dict "context" $ "name" "wait-api"
+              "url" "http://{{ .Release.Name }}-api:8080/health" "timeout" 0) | nindent 8 }}
+```
+
+| Parâmetro | Padrão | Descrição |
+|---|---|---|
+| `name` | obrigatório | nome do init container |
+| `host` + `port` | | espera conexão TCP (`nc -z`) |
+| `url` | | espera resposta HTTP de sucesso (`wget --spider`); não combina com `host`/`port` |
+| `interval` | `2` | segundos entre tentativas |
+| `timeout` | `300` | segundos até falhar (exit 1); `0` espera sem limite |
+| `image` | `docker.io/library/busybox:1.38` | imagem com `sh`, `nc` e `wget` |
+| `resources` | | resources do container |
 
 ## Segredos (`existingSecret`)
 

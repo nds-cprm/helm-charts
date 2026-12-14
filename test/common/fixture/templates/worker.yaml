@@ -27,6 +27,12 @@ spec:
           image: {{ include "common.images.image" (dict "context" $ "image" (dict "repository" "example.org/init" "tag" "0.1")) | quote }}
           securityContext:
             {{- include "common.securityContext.container" (dict "context" $ "securityContext" (dict "readOnlyRootFilesystem" true)) | nindent 12 }}
+        {{- with .Values.worker.waitFor }}
+        {{- include "common.initContainers.waitFor" (merge (dict "context" $) .) | nindent 8 }}
+        {{- end }}
+        {{- with (include "common.pod.extraInitContainers" (merge (dict "valuesKey" "initContainers" "inherit" true) $w)) }}
+        {{- . | nindent 8 }}
+        {{- end }}
       containers:
         - name: worker
           image: {{ include "common.images.image" $w | quote }}
@@ -36,6 +42,9 @@ spec:
           env:
             {{- . | nindent 12 }}
           {{- end }}
+        {{- with (include "common.pod.extraContainers" (merge (dict "inherit" true) $w)) }}
+        {{- . | nindent 8 }}
+        {{- end }}
       {{- with (include "common.pod.scheduling" $w) }}
       {{- . | nindent 6 }}
       {{- end }}

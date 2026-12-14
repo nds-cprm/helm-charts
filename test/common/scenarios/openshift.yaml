@@ -10,3 +10,13 @@ worker:
   enabled: true
   podSecurityContext:
     runAsUser: 1001
+waitFor:
+  name: wait-db
+  host: db
+  port: 5432
+extraContainers:
+  - name: sidecar
+    image: example.org/sidecar:1.0
+    securityContext:
+      runAsUser: 65534
+      runAsGroup: 65534

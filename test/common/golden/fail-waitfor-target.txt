@@ -1,0 +1,1 @@
+common.initContainers.waitFor (wait-both): use url ou host/port, não os dois
