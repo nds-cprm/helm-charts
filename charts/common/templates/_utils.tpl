@@ -61,8 +61,11 @@ chart (ou pelo chart pai, no caso de subcharts) não entram no cálculo.
 */}}
 {{- define "common.annotations.checksum" -}}
 {{- $root := .context }}
+{{- $lines := list }}
 {{- range $file := .files }}
 {{- $path := trimPrefix "/" $file }}
-checksum/{{ $path | trimSuffix ".yaml" | replace "/" "-" }}: {{ include (print $root.Template.BasePath "/" $path) $root | sha256sum }}
+{{- $hash := include (print $root.Template.BasePath "/" $path) $root | sha256sum }}
+{{- $lines = append $lines (printf "checksum/%s: %s" ($path | trimSuffix ".yaml" | replace "/" "-") $hash) }}
 {{- end }}
+{{- join "\n" $lines }}
 {{- end }}
