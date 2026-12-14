@@ -1,0 +1,98 @@
+name: Lint and Test Charts
+
+on:
+  pull_request:
+    paths:
+      - "charts/**"
+      - "ct.yaml"
+      - "tests/**"
+      - ".github/**"
+  workflow_call:
+    inputs:
+      all:
+        description: Valida todos os charts, não só os alterados
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  lint-test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Helm
+        uses: azure/setup-helm@v4
+        with:
+          # Versão fixa: a saída de referência de tests/common/golden depende da
+          # formatação do helm. Ao atualizar, regere o golden com a mesma versão.
+          version: v3.14.4
+
+      - name: Install kubeconform
+        run: |
+          curl -sSL https://github.com/yannh/kubeconform/releases/download/v0.8.0/kubeconform-linux-amd64.tar.gz \
+            | sudo tar -xz -C /usr/local/bin kubeconform
+
+      - name: Test common library (golden + kubeconform)
+        env:
+          REQUIRE_KUBECONFORM: "1"
+        run: tests/common/run.sh
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+          check-latest: true
+
+      - name: Set up chart-testing
+        uses: helm/chart-testing-action@v2.7.0
+
+      - name: List charts to validate
+        id: list
+        run: |
+          all="${{ inputs.all }}"
+          changed=$(ct list-changed --config ct.yaml --target-branch "${{ github.event.repository.default_branch }}")
+          # A biblioteca "common" é embutida nos outros charts: se ela mudou,
+          # todos os charts que a usam precisam ser validados de novo.
+          if echo "$changed" | grep -qx 'charts/common'; then
+            all=true
+          fi
+          if [ "$all" = "true" ]; then
+            changed=$(ct list-changed --config ct.yaml --all)
+          fi
+          echo "$changed"
+          echo "all=$all" >> "$GITHUB_OUTPUT"
+          {
+            echo "charts<<EOF"
+            echo "$changed"
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Lint charts (ct lint)
+        if: steps.list.outputs.charts != ''
+        run: |
+          if [ "${{ inputs.all }}" = "true" ]; then
+            ct lint --config ct.yaml --all --check-version-increment=false
+          else
+            # charts alterados: lint completo, incluindo o bump de versão
+            ct lint --config ct.yaml --target-branch "${{ github.event.repository.default_branch }}"
+            # "common" alterada: lint de todos os charts, sem exigir bump
+            if [ "${{ steps.list.outputs.all }}" = "true" ]; then
+              ct lint --config ct.yaml --all --check-version-increment=false
+            fi
+          fi
+
+      - name: Validate manifests (kubeconform)
+        if: steps.list.outputs.charts != ''
+        env:
+          CHARTS: ${{ steps.list.outputs.charts }}
+        run: |
+          for k8s in 1.29.0 1.31.0; do
+            # shellcheck disable=SC2086 # a lista é separada por quebra de linha
+            .github/scripts/kubeconform.sh "$k8s" $CHARTS
+          done
