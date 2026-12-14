@@ -1,0 +1,8 @@
+# helm-args: --api-versions security.openshift.io/v1
+# Adaptação desligada mesmo em OpenShift: os UIDs informados são mantidos.
+global:
+  openshift:
+    adaptSecurityContext: disabled
+podSecurityContext:
+  runAsUser: 1000
+  fsGroup: 2000

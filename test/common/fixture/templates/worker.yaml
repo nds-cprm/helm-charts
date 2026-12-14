@@ -1,0 +1,52 @@
+{{- /* Componente "worker": helpers com contexto em dict e parâmetros extras */ -}}
+{{- if .Values.worker.enabled }}
+{{- $w := dict "context" $ "component" "worker" "values" .Values.worker }}
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ include "common.names.fullname" $w }}
+  labels:
+    {{- include "common.labels.standard" $w | nindent 4 }}
+spec:
+  serviceName: {{ include "common.names.fullname" $w }}-hl
+  {{- if not .Values.worker.autoscaling.enabled }}
+  replicas: {{ .Values.worker.replicaCount }}
+  {{- end }}
+  selector:
+    matchLabels:
+      {{- include "common.labels.matchLabels" $w | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "common.labels.matchLabels" $w | nindent 8 }}
+    spec:
+      securityContext:
+        {{- include "common.securityContext.pod" $w | nindent 8 }}
+      initContainers:
+        - name: init
+          image: {{ include "common.images.image" (dict "context" $ "image" (dict "repository" "example.org/init" "tag" "0.1")) | quote }}
+          securityContext:
+            {{- include "common.securityContext.container" (dict "context" $ "securityContext" (dict "readOnlyRootFilesystem" true)) | nindent 12 }}
+      containers:
+        - name: worker
+          image: {{ include "common.images.image" $w | quote }}
+          securityContext:
+            {{- include "common.securityContext.container" $w | nindent 12 }}
+          {{- with (include "common.container.extraEnv" $w) }}
+          env:
+            {{- . | nindent 12 }}
+          {{- end }}
+      {{- with (include "common.pod.scheduling" $w) }}
+      {{- . | nindent 6 }}
+      {{- end }}
+---
+{{ include "common.service" $w }}
+---
+{{ include "common.service" (merge (dict "nameSuffix" "hl" "headless" true "ports" (list (dict "name" "http" "port" 9000) (dict "name" "metrics" "port" 9090 "targetPort" 9091 "protocol" "TCP"))) $w) }}
+---
+{{ include "common.hpa" (merge (dict "kind" "StatefulSet") $w) }}
+---
+{{ include "common.ingress" $w }}
+---
+{{ include "common.pdb" $w }}
+{{- end }}

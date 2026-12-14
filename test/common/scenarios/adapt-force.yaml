@@ -1,0 +1,7 @@
+# Adaptação forçada fora do OpenShift (ex.: helm template para OpenShift sem cluster).
+global:
+  openshift:
+    adaptSecurityContext: force
+podSecurityContext:
+  runAsUser: 1000
+  fsGroup: 2000

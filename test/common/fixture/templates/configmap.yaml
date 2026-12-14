@@ -1,0 +1,9 @@
+{{- /* Alvo do checksum em workload.yaml */ -}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "common.names.fullname" . }}-config
+  labels:
+    {{- include "common.labels.standard" . | nindent 4 }}
+data:
+  message: {{ .Values.config.message | quote }}

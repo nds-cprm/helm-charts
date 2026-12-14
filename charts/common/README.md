@@ -118,6 +118,8 @@ O template do chart fica com uma linha, por exemplo `{{- include "common.service
 
 ## Regras de evolução
 
+- **Toda mudança passa pelo teste de saída de referência** em [test/common](../../test/common/README.md). Helper novo precisa ser usado no `fixture/` e, se tiver modos novos, ganhar um cenário.
+
 - **Só mudanças aditivas.** O chart pai e os subcharts compartilham o mesmo espaço de nomes de `define`. Se o geoserver e o nginx embutirem versões diferentes da `common`, uma sobrescreve a outra. Para mudar o comportamento de um helper, crie um helper novo.
 - **Nunca altere `common.labels.matchLabels`.** Isso quebra o `helm upgrade` de releases existentes.
 - Ao migrar um chart, compare a renderização antes e depois: o resultado deve ser idêntico.

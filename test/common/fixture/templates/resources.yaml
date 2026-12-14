@@ -1,0 +1,12 @@
+{{- /* Recursos completos com contexto raiz */ -}}
+{{- include "common.service" . }}
+---
+{{ include "common.serviceaccount" . }}
+---
+{{ include "common.hpa" . }}
+---
+{{ include "common.ingress" . }}
+---
+{{ include "common.pdb" . }}
+---
+{{ include "common.testConnection" . }}

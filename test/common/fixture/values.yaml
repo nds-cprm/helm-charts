@@ -1,0 +1,52 @@
+# Values mínimos do chart de teste. Os cenários em ../scenarios ativam o resto.
+nameOverride: ""
+fullnameOverride: ""
+replicaCount: 1
+image:
+  repository: example.org/app
+  tag: ""
+imagePullSecrets: []
+serviceAccount:
+  create: false
+  name: ""
+  annotations: {}
+podAnnotations: {}
+podSecurityContext: {}
+securityContext: {}
+service:
+  type: ClusterIP
+  port: 8080
+ingress:
+  enabled: false
+autoscaling:
+  enabled: false
+pdb:
+  enabled: false
+extraEnv: []
+extraEnvFrom: []
+extraVolumes: []
+extraVolumeMounts: []
+extraHosts: []
+nodeSelector: {}
+tolerations: []
+affinity: {}
+config:
+  message: hello
+
+# Componente "worker": exercita os helpers com contexto em dict.
+worker:
+  enabled: false
+  replicaCount: 2
+  image:
+    repository: example.org/worker
+    tag: "2.0"
+  service:
+    port: 9000
+  podSecurityContext: {}
+  securityContext: {}
+  autoscaling:
+    enabled: false
+  ingress:
+    enabled: false
+  pdb:
+    enabled: false

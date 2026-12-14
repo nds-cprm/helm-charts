@@ -1,0 +1,439 @@
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: full
+  labels:
+    helm.sh/chart: fixture-0.0.0
+    app.kubernetes.io/name: fixture
+    app.kubernetes.io/instance: ci
+    app.kubernetes.io/version: "1.0.0"
+    app.kubernetes.io/managed-by: Helm
+spec:
+  maxUnavailable: 25%
+  unhealthyPodEvictionPolicy: AlwaysAllow
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: fixture
+      app.kubernetes.io/instance: ci
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: full-worker
+  labels:
+    helm.sh/chart: fixture-0.0.0
+    app.kubernetes.io/name: fixture
+    app.kubernetes.io/instance: ci
+    app.kubernetes.io/component: worker
+    app.kubernetes.io/version: "1.0.0"
+    app.kubernetes.io/managed-by: Helm
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: fixture
+      app.kubernetes.io/instance: ci
+      app.kubernetes.io/component: worker
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: full
+  labels:
+    helm.sh/chart: fixture-0.0.0
+    app.kubernetes.io/name: fixture
+    app.kubernetes.io/instance: ci
+    app.kubernetes.io/version: "1.0.0"
+    app.kubernetes.io/managed-by: Helm
+  annotations:
+    example.org/role: app
+automountServiceAccountToken: false
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: full-config
+  labels:
+    helm.sh/chart: fixture-0.0.0
+    app.kubernetes.io/name: fixture
+    app.kubernetes.io/instance: ci
+    app.kubernetes.io/version: "1.0.0"
+    app.kubernetes.io/managed-by: Helm
+data:
+  message: "hello-full"
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: full-helpers
+data:
+  name: "fixture"
+  fullname: "full"
+  fullnameWorker: "full-worker"
+  chart: "fixture-0.0.0"
+  serviceAccountName: "full"
+  image: "registry.example.org/team/app@sha256:0123456789abcdef"
+  imageWorker: "example.org/worker:2.0"
+  isOpenshift: ""
+  adaptSecurityContext: ""
+  tplvalues: "ci-common-test"
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: full
+  labels:
+    helm.sh/chart: fixture-0.0.0
+    app.kubernetes.io/name: fixture
+    app.kubernetes.io/instance: ci
+    app.kubernetes.io/version: "1.0.0"
+    app.kubernetes.io/managed-by: Helm
+  annotations:
+    example.org/svc: "true"
+spec:
+  type: NodePort
+  ports:
+    - port: 8080
+      targetPort: http
+      protocol: TCP
+      name: http
+      nodePort: 30080
+  selector:
+    app.kubernetes.io/name: fixture
+    app.kubernetes.io/instance: ci
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: full-worker
+  labels:
+    helm.sh/chart: fixture-0.0.0
+    app.kubernetes.io/name: fixture
+    app.kubernetes.io/instance: ci
+    app.kubernetes.io/component: worker
+    app.kubernetes.io/version: "1.0.0"
+    app.kubernetes.io/managed-by: Helm
+spec:
+  type: ClusterIP
+  ports:
+    - port: 9000
+      targetPort: http
+      protocol: TCP
+      name: http
+  selector:
+    app.kubernetes.io/name: fixture
+    app.kubernetes.io/instance: ci
+    app.kubernetes.io/component: worker
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: full-worker-hl
+  labels:
+    helm.sh/chart: fixture-0.0.0
+    app.kubernetes.io/name: fixture
+    app.kubernetes.io/instance: ci
+    app.kubernetes.io/component: worker
+    app.kubernetes.io/version: "1.0.0"
+    app.kubernetes.io/managed-by: Helm
+spec:
+  clusterIP: None
+  ports:
+    - port: 9000
+      targetPort: http
+      protocol: TCP
+      name: http
+    - port: 9090
+      targetPort: 9091
+      protocol: TCP
+      name: metrics
+  selector:
+    app.kubernetes.io/name: fixture
+    app.kubernetes.io/instance: ci
+    app.kubernetes.io/component: worker
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: full
+  labels:
+    helm.sh/chart: fixture-0.0.0
+    app.kubernetes.io/name: fixture
+    app.kubernetes.io/instance: ci
+    app.kubernetes.io/version: "1.0.0"
+    app.kubernetes.io/managed-by: Helm
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: fixture
+      app.kubernetes.io/instance: ci
+  template:
+    metadata:
+      annotations:
+        checksum/configmap: b6f94f3fd6f7b25c024e30633e423ef83ef468442268e4155160937297d5d64d
+        example.org/note: "true"
+      labels:
+        app.kubernetes.io/name: fixture
+        app.kubernetes.io/instance: ci
+    spec:
+      imagePullSecrets:
+        - name: plain-secret
+        - name: object-secret
+      serviceAccountName: full
+      securityContext:
+        fsGroup: 2000
+        runAsNonRoot: true
+        runAsUser: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      hostAliases:
+        - hostnames:
+          - 'ci.internal'
+          ip: 10.0.0.1
+      volumes:
+        - name: config
+          configMap:
+            name: full-config
+        - emptyDir: {}
+          name: extra
+      containers:
+        - name: app
+          image: "registry.example.org/team/app@sha256:0123456789abcdef"
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+              - ALL
+            readOnlyRootFilesystem: true
+          env:
+            - name: NUMBER
+              value: "4"
+            - name: FROM_SECRET
+              valueFrom:
+                secretKeyRef:
+                  key: token
+                  name: 'ci-secret'
+          envFrom:
+            - configMapRef:
+                name: env-config
+          volumeMounts:
+            - name: config
+              mountPath: /config
+            - mountPath: /extra
+              name: extra
+      nodeSelector:
+        zone: 'common-test-a'
+      affinity:
+        podAntiAffinity: {}
+      tolerations:
+        - key: dedicated
+          operator: Exists
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+      priorityClassName: "high"
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: full
+  labels:
+    helm.sh/chart: fixture-0.0.0
+    app.kubernetes.io/name: fixture
+    app.kubernetes.io/instance: ci
+    app.kubernetes.io/version: "1.0.0"
+    app.kubernetes.io/managed-by: Helm
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: full
+  minReplicas: 2
+  maxReplicas: 4
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 70
+    - type: Resource
+      resource:
+        name: memory
+        target:
+          type: Utilization
+          averageUtilization: 80
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: full-worker
+  labels:
+    helm.sh/chart: fixture-0.0.0
+    app.kubernetes.io/name: fixture
+    app.kubernetes.io/instance: ci
+    app.kubernetes.io/component: worker
+    app.kubernetes.io/version: "1.0.0"
+    app.kubernetes.io/managed-by: Helm
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: StatefulSet
+    name: full-worker
+  minReplicas: 1
+  maxReplicas: 2
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 50
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: full-worker
+  labels:
+    helm.sh/chart: fixture-0.0.0
+    app.kubernetes.io/name: fixture
+    app.kubernetes.io/instance: ci
+    app.kubernetes.io/component: worker
+    app.kubernetes.io/version: "1.0.0"
+    app.kubernetes.io/managed-by: Helm
+spec:
+  serviceName: full-worker-hl
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: fixture
+      app.kubernetes.io/instance: ci
+      app.kubernetes.io/component: worker
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: fixture
+        app.kubernetes.io/instance: ci
+        app.kubernetes.io/component: worker
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1001
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        - name: init
+          image: "example.org/init:0.1"
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+              - ALL
+            readOnlyRootFilesystem: true
+      containers:
+        - name: worker
+          image: "example.org/worker:2.0"
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+              - ALL
+          env:
+            - name: WORKER_ONLY
+              value: "yes"
+      nodeSelector:
+        role: worker
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: full
+  labels:
+    helm.sh/chart: fixture-0.0.0
+    app.kubernetes.io/name: fixture
+    app.kubernetes.io/instance: ci
+    app.kubernetes.io/version: "1.0.0"
+    app.kubernetes.io/managed-by: Helm
+  annotations:
+    example.org/host: 'ci'
+spec:
+  ingressClassName: nginx
+  tls:
+    - hosts:
+        - "ci.example.org"
+      secretName: app-tls
+  rules:
+    - host: "ci.example.org"
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: full
+                port:
+                  number: 8080
+          - path: /api
+            pathType: ImplementationSpecific
+            backend:
+              service:
+                name: api-svc
+                port:
+                  name: http
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: full-worker
+  labels:
+    helm.sh/chart: fixture-0.0.0
+    app.kubernetes.io/name: fixture
+    app.kubernetes.io/instance: ci
+    app.kubernetes.io/component: worker
+    app.kubernetes.io/version: "1.0.0"
+    app.kubernetes.io/managed-by: Helm
+spec:
+  rules:
+    - host: "worker.example.org"
+      http:
+        paths:
+          - path: /
+            pathType: ImplementationSpecific
+            backend:
+              service:
+                name: full-worker
+                port:
+                  number: 9000
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: "full-test-connection"
+  labels:
+    helm.sh/chart: fixture-0.0.0
+    app.kubernetes.io/name: fixture
+    app.kubernetes.io/instance: ci
+    app.kubernetes.io/version: "1.0.0"
+    app.kubernetes.io/managed-by: Helm
+  annotations:
+    "helm.sh/hook": test
+spec:
+  securityContext:
+    runAsGroup: 65534
+    runAsNonRoot: true
+    runAsUser: 65534
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+    - name: wget
+      image: docker.io/library/busybox:1.38
+      securityContext:
+        allowPrivilegeEscalation: false
+        capabilities:
+          drop:
+          - ALL
+        readOnlyRootFilesystem: true
+      command: ['wget']
+      args: ['-q', '-O', '/dev/null', 'full:8080']
+  restartPolicy: Never

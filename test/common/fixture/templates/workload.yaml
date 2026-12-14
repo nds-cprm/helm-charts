@@ -1,0 +1,62 @@
+{{- /* Deployment com contexto raiz: todos os helpers de pod e container */ -}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "common.names.fullname" . }}
+  labels:
+    {{- include "common.labels.standard" . | nindent 4 }}
+spec:
+  {{- if not .Values.autoscaling.enabled }}
+  replicas: {{ .Values.replicaCount }}
+  {{- end }}
+  selector:
+    matchLabels:
+      {{- include "common.labels.matchLabels" . | nindent 6 }}
+  template:
+    metadata:
+      annotations:
+        {{- include "common.annotations.checksum" (dict "context" $ "files" (list "configmap.yaml")) | nindent 8 }}
+        {{- with .Values.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      labels:
+        {{- include "common.labels.matchLabels" . | nindent 8 }}
+    spec:
+      {{- with (include "common.pod.imagePullSecrets" .) }}
+      {{- . | nindent 6 }}
+      {{- end }}
+      serviceAccountName: {{ include "common.names.serviceAccountName" . }}
+      securityContext:
+        {{- include "common.securityContext.pod" . | nindent 8 }}
+      {{- with (include "common.pod.hostAliases" .) }}
+      {{- . | nindent 6 }}
+      {{- end }}
+      volumes:
+        - name: config
+          configMap:
+            name: {{ include "common.names.fullname" . }}-config
+        {{- with (include "common.pod.extraVolumes" .) }}
+        {{- . | nindent 8 }}
+        {{- end }}
+      containers:
+        - name: app
+          image: {{ include "common.images.image" . | quote }}
+          securityContext:
+            {{- include "common.securityContext.container" . | nindent 12 }}
+          {{- with (include "common.container.extraEnv" .) }}
+          env:
+            {{- . | nindent 12 }}
+          {{- end }}
+          {{- with (include "common.container.extraEnvFrom" .) }}
+          envFrom:
+            {{- . | nindent 12 }}
+          {{- end }}
+          volumeMounts:
+            - name: config
+              mountPath: /config
+            {{- with (include "common.container.extraVolumeMounts" .) }}
+            {{- . | nindent 12 }}
+            {{- end }}
+      {{- with (include "common.pod.scheduling" .) }}
+      {{- . | nindent 6 }}
+      {{- end }}

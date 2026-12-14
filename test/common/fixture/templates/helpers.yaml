@@ -1,0 +1,16 @@
+{{- /* Saída dos helpers que retornam texto, para conferência direta */ -}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "common.names.fullname" . }}-helpers
+data:
+  name: {{ include "common.names.name" . | quote }}
+  fullname: {{ include "common.names.fullname" . | quote }}
+  fullnameWorker: {{ include "common.names.fullname" (dict "context" $ "component" "worker") | quote }}
+  chart: {{ include "common.names.chart" . | quote }}
+  serviceAccountName: {{ include "common.names.serviceAccountName" . | quote }}
+  image: {{ include "common.images.image" . | quote }}
+  imageWorker: {{ include "common.images.image" (dict "context" $ "values" .Values.worker) | quote }}
+  isOpenshift: {{ include "common.compatibility.isOpenshift" . | quote }}
+  adaptSecurityContext: {{ include "common.compatibility.adaptSecurityContext" . | quote }}
+  tplvalues: {{ include "common.tplvalues.render" (dict "value" "{{ .Release.Name }}-{{ .Release.Namespace }}" "context" $) | quote }}

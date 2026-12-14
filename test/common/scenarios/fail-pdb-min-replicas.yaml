@@ -1,0 +1,4 @@
+# Erro esperado: minAvailable >= réplicas fixas bloquearia o drain de nós.
+pdb:
+  enabled: true
+  minAvailable: 1

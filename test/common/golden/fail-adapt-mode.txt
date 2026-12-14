@@ -1,0 +1,1 @@
+global.openshift.adaptSecurityContext deve ser auto, force ou disabled (recebido: "sometimes")

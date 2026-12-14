@@ -1,0 +1,4 @@
+# Erro esperado: modo de adaptação inválido.
+global:
+  openshift:
+    adaptSecurityContext: sometimes

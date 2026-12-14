@@ -1,0 +1,1 @@
+pdb.minAvailable (1) >= replicaCount (1): o PDB impediria o drain de nós. Aumente replicaCount ou use maxUnavailable.

@@ -1,0 +1,12 @@
+# helm-args: --api-versions security.openshift.io/v1
+# Cluster OpenShift (modo auto): runAsUser, runAsGroup, fsGroup e seLinuxOptions somem.
+podSecurityContext:
+  runAsUser: 1000
+  runAsGroup: 1000
+  fsGroup: 2000
+  seLinuxOptions:
+    level: s0:c1,c2
+worker:
+  enabled: true
+  podSecurityContext:
+    runAsUser: 1001

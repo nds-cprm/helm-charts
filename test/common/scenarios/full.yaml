@@ -1,0 +1,113 @@
+# Ativa todos os recursos opcionais, com contexto raiz e com o componente worker.
+fullnameOverride: full
+image:
+  registry: registry.example.org
+  repository: team/app
+  digest: sha256:0123456789abcdef
+imagePullSecrets:
+  - plain-secret
+  - name: object-secret
+serviceAccount:
+  create: true
+  automount: false
+  annotations:
+    example.org/role: app
+podAnnotations:
+  example.org/note: "true"
+podSecurityContext:
+  fsGroup: 2000
+  runAsUser: 1000
+securityContext:
+  readOnlyRootFilesystem: true
+service:
+  type: NodePort
+  port: 8080
+  nodePort: 30080
+  annotations:
+    example.org/svc: "true"
+ingress:
+  enabled: true
+  className: nginx
+  annotations:
+    example.org/host: "{{ .Release.Name }}"
+  hosts:
+    - host: "{{ .Release.Name }}.example.org"
+      paths:
+        - path: /
+          pathType: Prefix
+        - path: /api
+          serviceName: api-svc
+          servicePort: http
+  tls:
+    - secretName: app-tls
+      hosts:
+        - "{{ .Release.Name }}.example.org"
+autoscaling:
+  enabled: true
+  minReplicas: 2
+  maxReplicas: 4
+  targetCPUUtilizationPercentage: 70
+  targetMemoryUtilizationPercentage: 80
+pdb:
+  enabled: true
+  maxUnavailable: 25%
+  unhealthyPodEvictionPolicy: AlwaysAllow
+extraEnv:
+  - name: NUMBER
+    value: 4
+  - name: FROM_SECRET
+    valueFrom:
+      secretKeyRef:
+        name: "{{ .Release.Name }}-secret"
+        key: token
+extraEnvFrom:
+  - configMapRef:
+      name: env-config
+extraVolumes:
+  - name: extra
+    emptyDir: {}
+extraVolumeMounts:
+  - name: extra
+    mountPath: /extra
+extraHosts:
+  - ip: 10.0.0.1
+    hostnames:
+      - "{{ .Release.Name }}.internal"
+nodeSelector:
+  zone: "{{ .Release.Namespace }}-a"
+tolerations:
+  - key: dedicated
+    operator: Exists
+affinity:
+  podAntiAffinity: {}
+topologySpreadConstraints:
+  - maxSkew: 1
+    topologyKey: kubernetes.io/hostname
+    whenUnsatisfiable: ScheduleAnyway
+priorityClassName: high
+config:
+  message: hello-full
+worker:
+  enabled: true
+  replicaCount: 3
+  podSecurityContext:
+    runAsUser: 1001
+  autoscaling:
+    enabled: true
+    minReplicas: 1
+    maxReplicas: 2
+    targetCPUUtilizationPercentage: 50
+  ingress:
+    enabled: true
+    hosts:
+      - host: worker.example.org
+        paths:
+          - path: /
+  pdb:
+    enabled: true
+    minAvailable: 1
+  extraEnv:
+    - name: WORKER_ONLY
+      value: "yes"
+  nodeSelector:
+    role: worker

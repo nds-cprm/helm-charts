@@ -1,0 +1,1 @@
+pdb: informe apenas um de minAvailable ou maxUnavailable
