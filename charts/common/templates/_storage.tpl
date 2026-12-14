@@ -14,7 +14,7 @@ Contrato de values (bloco "persistence" do chart ou do componente):
     volumeName: ""           # opcional: liga a um PV específico (sem storageClass, usa "")
     selector: {}             # opcional: seleciona PVs por label
     annotations: {}          # aceita tpl
-    labels: {}
+    labels: {}               # aceita tpl
     keep: false              # helm.sh/resource-policy: keep (sobrevive ao uninstall)
     emptyDir: {}             # com enabled: false, opções do emptyDir (ex.: sizeLimit)
 
@@ -114,7 +114,7 @@ metadata:
   labels:
     {{- include "common.labels.standard" . | nindent 4 }}
     {{- with $p.labels }}
-    {{- toYaml . | nindent 4 }}
+    {{- include "common.tplvalues.render" (dict "value" . "context" $r.root) | nindent 4 }}
     {{- end }}
   {{- if or $p.keep $p.annotations }}
   annotations:

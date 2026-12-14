@@ -12,6 +12,7 @@ serviceAccount:
   automount: false
   annotations:
     example.org/role: app
+    example.org/release: "{{ .Release.Name }}"
 automountServiceAccountToken: true
 podAnnotations:
   example.org/note: "true"
@@ -26,9 +27,10 @@ service:
   nodePort: 30080
   annotations:
     example.org/svc: "true"
+    example.org/namespace: "{{ .Release.Namespace }}"
 ingress:
   enabled: true
-  className: nginx
+  className: "{{ .Release.Name }}-nginx"
   annotations:
     example.org/host: "{{ .Release.Name }}"
   hosts:
@@ -40,7 +42,7 @@ ingress:
           serviceName: api-svc
           servicePort: http
   tls:
-    - secretName: app-tls
+    - secretName: "{{ .Release.Name }}-tls"
       hosts:
         - "{{ .Release.Name }}.example.org"
 autoscaling:

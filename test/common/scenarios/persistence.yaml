@@ -11,6 +11,7 @@ persistence:
     example.org/owner: "{{ .Release.Name }}"
   labels:
     example.org/tier: data
+    example.org/release: "{{ .Release.Name }}"
 cache:
   enabled: false
   emptyDir:

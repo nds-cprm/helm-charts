@@ -10,7 +10,7 @@ desabilitado nos values. No chart, o arquivo do template fica com uma linha:
 */}}
 
 {{/*
-ServiceAccount. Values: serviceAccount.{create,name,annotations,automount}.
+ServiceAccount. Values: serviceAccount.{create,name,annotations (tpl),automount}.
 */}}
 {{- define "common.serviceaccount" -}}
 {{- $root := . }}{{- if hasKey . "context" }}{{- $root = .context }}{{- end -}}
@@ -24,7 +24,7 @@ metadata:
     {{- include "common.labels.standard" $root | nindent 4 }}
   {{- with $sa.annotations }}
   annotations:
-    {{- toYaml . | nindent 4 }}
+    {{- include "common.tplvalues.render" (dict "value" . "context" $root) | nindent 4 }}
   {{- end }}
 {{- if hasKey $sa "automount" }}
 automountServiceAccountToken: {{ $sa.automount }}
@@ -33,7 +33,7 @@ automountServiceAccountToken: {{ $sa.automount }}
 {{- end }}
 
 {{/*
-Service. Values: <values>.service.{type,port,nodePort,annotations} e, opcionais:
+Service. Values: <values>.service.{type,port,nodePort,annotations (tpl)} e, opcionais:
   clusterIP                       IP fixo do Service (não vale para headless)
   sessionAffinity                 None | ClientIP
   sessionAffinityConfig           ex.: {clientIP: {timeoutSeconds: 3600}}
@@ -74,7 +74,7 @@ metadata:
     {{- include "common.labels.standard" . | nindent 4 }}
   {{- with $svc.annotations }}
   annotations:
-    {{- toYaml . | nindent 4 }}
+    {{- include "common.tplvalues.render" (dict "value" . "context" $root) | nindent 4 }}
   {{- end }}
 spec:
   {{- $type := $svc.type | default "ClusterIP" }}
@@ -187,7 +187,8 @@ spec:
 {{- end }}
 
 {{/*
-Ingress (networking.k8s.io/v1).
+Ingress (networking.k8s.io/v1). annotations, className, hosts e tls (hosts e
+secretName) passam por "tpl".
 Values: <values>.ingress.{enabled,className,annotations,tls,hosts}, onde
   hosts: [{host, paths: [{path, pathType, serviceName, servicePort}]}]
 serviceName/servicePort por path são opcionais: o padrão é o Service do
@@ -216,7 +217,7 @@ metadata:
   {{- end }}
 spec:
   {{- if $ing.className }}
-  ingressClassName: {{ $ing.className }}
+  ingressClassName: {{ tpl (toString $ing.className) $root }}
   {{- end }}
   {{- if $ing.tls }}
   tls:
@@ -225,7 +226,7 @@ spec:
         {{- range .hosts }}
         - {{ tpl . $root | quote }}
         {{- end }}
-      secretName: {{ .secretName }}
+      secretName: {{ tpl (toString .secretName) $root }}
     {{- end }}
   {{- end }}
   rules:

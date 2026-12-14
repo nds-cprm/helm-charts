@@ -58,6 +58,7 @@ metadata:
     app.kubernetes.io/instance: ci
     app.kubernetes.io/version: "1.0.0"
     app.kubernetes.io/managed-by: Helm
+    example.org/release: 'ci'
     example.org/tier: data
   annotations:
     helm.sh/resource-policy: keep

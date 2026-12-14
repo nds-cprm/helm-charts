@@ -47,6 +47,7 @@ metadata:
     app.kubernetes.io/version: "1.0.0"
     app.kubernetes.io/managed-by: Helm
   annotations:
+    example.org/release: 'ci'
     example.org/role: app
 automountServiceAccountToken: false
 ---
@@ -110,6 +111,7 @@ metadata:
     app.kubernetes.io/version: "1.0.0"
     app.kubernetes.io/managed-by: Helm
   annotations:
+    example.org/namespace: 'common-test'
     example.org/svc: "true"
 spec:
   type: NodePort
@@ -393,11 +395,11 @@ metadata:
   annotations:
     example.org/host: 'ci'
 spec:
-  ingressClassName: nginx
+  ingressClassName: ci-nginx
   tls:
     - hosts:
         - "ci.example.org"
-      secretName: app-tls
+      secretName: ci-tls
   rules:
     - host: "ci.example.org"
       http:

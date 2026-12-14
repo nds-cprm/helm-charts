@@ -79,6 +79,8 @@ Os helpers `extra*` retornam só os itens da lista, sem a chave, para que o char
 
 Todos os valores passam por `tpl`. Por exemplo, `secretRef: {name: "{{ .Release.Name }}-secrets"}` funciona.
 
+O mesmo vale para os recursos completos e para a persistência: anotações (Service, ServiceAccount, Ingress, PVC), `ingress.className`, `ingress.hosts`, `ingress.tls` (hosts e `secretName`), `persistence.existingClaim`, `persistence.storageClass` e `persistence.labels`. Sem `{{` no valor, a saída é igual à de um `toYaml` simples.
+
 ### Herança entre componentes (`inherit`)
 
 Em charts com vários componentes, o parâmetro `inherit: true` (com contexto em dict) coloca a lista da raiz (`.Values.<chave>`) antes da lista do componente, sem itens repetidos. Vale para todos os helpers `extra*`, `hostAliases` e containers:
