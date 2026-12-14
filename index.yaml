@@ -39,6 +39,27 @@ entries:
     version: 0.1.0
   common:
   - apiVersion: v2
+    created: "2026-12-14T21:11:52.083766214Z"
+    description: 'Biblioteca de helpers compartilhados pelos charts deste repositório:
+      nomes, labels, imagem, fragmentos do Pod e recursos padronizados (Service, Ingress,
+      HPA, ServiceAccount, teste de conexão).'
+    digest: 8df5306ac011ce70ff646d23d0999c49f83df84ee14b6182576dd2bf6c1fa32f
+    keywords:
+    - common
+    - helper
+    - library
+    kubeVersion: '>=1.23.0-0'
+    maintainers:
+    - email: carlos.mota@sgb.gov.br
+      name: Carlos Eduardo Mota
+    name: common
+    sources:
+    - https://github.com/nds-cprm/helm-charts
+    type: library
+    urls:
+    - https://github.com/nds-cprm/helm-charts/releases/download/common-0.2.0/common-0.2.0.tgz
+    version: 0.2.0
+  - apiVersion: v2
     created: "2026-08-26T19:26:31.196534211Z"
     description: Biblioteca com modelos de manifestos padrão
     digest: 0b9b24cb759d959489137357087e38ed0c44ad1e159aa0b4f6294493c2ce3c4c
@@ -1803,4 +1824,4 @@ entries:
     urls:
     - https://github.com/nds-cprm/helm-charts/releases/download/sqlserver-0.1.0/sqlserver-0.1.0.tgz
     version: 0.1.0
-generated: "2026-08-26T19:26:31.446784572Z"
+generated: "2026-12-14T21:11:52.083866816Z"
