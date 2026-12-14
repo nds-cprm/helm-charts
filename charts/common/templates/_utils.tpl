@@ -38,3 +38,31 @@ Lê <values>.image, ou o parâmetro "image" do dict:
 {{- printf "%s:%s" $repository (toString ($image.tag | default $root.Chart.AppVersion)) }}
 {{- end }}
 {{- end }}
+
+{{/*
+Anotações de checksum para o template do Pod: quando o conteúdo de um
+ConfigMap ou Secret gerado pelo próprio chart muda, o hash muda e o
+Deployment/StatefulSet faz rollout. Substitui o padrão "rollme" (randAlphaNum),
+que reiniciava os pods a cada upgrade, mesmo sem mudança.
+
+Parâmetros (dict):
+  context  contexto raiz ($)
+  files    caminhos relativos a templates/ (ex.: "configmap.yaml", "master/configmap.yaml")
+
+Gera uma linha por arquivo: checksum/<caminho sem .yaml, "/" trocado por "-">.
+
+  template:
+    metadata:
+      annotations:
+        {{- include "common.annotations.checksum" (dict "context" $ "files" (list "configmap.yaml" "secret.yaml")) | nindent 8 }}
+
+Limitação: só cobre templates do próprio chart. ConfigMaps criados fora do
+chart (ou pelo chart pai, no caso de subcharts) não entram no cálculo.
+*/}}
+{{- define "common.annotations.checksum" -}}
+{{- $root := .context }}
+{{- range $file := .files }}
+{{- $path := trimPrefix "/" $file }}
+checksum/{{ $path | trimSuffix ".yaml" | replace "/" "-" }}: {{ include (print $root.Template.BasePath "/" $path) $root | sha256sum }}
+{{- end }}
+{{- end }}

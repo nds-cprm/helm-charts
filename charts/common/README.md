@@ -37,6 +37,7 @@ Todo helper aceita:
 | `common.tplvalues.render` | renderiza um value aplicando `tpl` |
 | `common.securityContext.pod` | securityContext do pod: defaults `runAsNonRoot: true` e `seccompProfile: RuntimeDefault`, combinados com `podSecurityContext` |
 | `common.securityContext.container` | securityContext do container: defaults `allowPrivilegeEscalation: false` e `capabilities.drop: [ALL]`, combinados com `securityContext` |
+| `common.annotations.checksum` | anotações `checksum/<arquivo>` com o sha256 de templates do chart (`files`), para fazer rollout quando um ConfigMap ou Secret muda |
 | `common.compatibility.isOpenshift` | `"true"` se o cluster expõe `security.openshift.io/v1` |
 | `common.pod.hostAliases` | bloco `hostAliases` a partir do value `extraHosts` |
 | `common.pod.extraVolumes` | itens de `extraVolumes` |
@@ -72,6 +73,19 @@ Os helpers `extra*` retornam só os itens da lista, sem a chave, para que o char
 ```
 
 Todos os valores passam por `tpl`. Por exemplo, `secretRef: {name: "{{ .Release.Name }}-secrets"}` funciona.
+
+## Rollout quando a configuração muda
+
+Use `common.annotations.checksum` no template do Pod, no lugar do antigo `rollme: {{ randAlphaNum 5 }}`, que reiniciava os pods a cada upgrade:
+
+```yaml
+  template:
+    metadata:
+      annotations:
+        {{- include "common.annotations.checksum" (dict "context" $ "files" (list "configmap.yaml" "secret.yaml")) | nindent 8 }}
+```
+
+O cálculo só cobre templates do próprio chart. ConfigMaps externos, ou criados pelo chart pai no caso de um subchart, não entram. Para esses, use `kubectl rollout restart` ou uma anotação em `podAnnotations`.
 
 ## securityContext e OpenShift
 
