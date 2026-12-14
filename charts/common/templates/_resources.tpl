@@ -33,12 +33,29 @@ automountServiceAccountToken: {{ $sa.automount }}
 {{- end }}
 
 {{/*
-Service. Values: <values>.service.{type,port,nodePort,annotations}.
+Service. Values: <values>.service.{type,port,nodePort,annotations} e, opcionais:
+  clusterIP                       IP fixo do Service (não vale para headless)
+  sessionAffinity                 None | ClientIP
+  sessionAffinityConfig           ex.: {clientIP: {timeoutSeconds: 3600}}
+  internalTrafficPolicy           Cluster | Local
+  externalTrafficPolicy           Cluster | Local (só NodePort/LoadBalancer;
+                                  Local preserva o IP de origem do cliente)
+  loadBalancerClass               (só LoadBalancer)
+  loadBalancerIP                  (só LoadBalancer; obsoleto no Kubernetes,
+                                  prefira a anotação do provedor)
+  loadBalancerSourceRanges        lista de CIDRs liberados (só LoadBalancer)
+  allocateLoadBalancerNodePorts   (só LoadBalancer)
+  ipFamilyPolicy, ipFamilies      dual-stack
+  publishNotReadyAddresses        inclui pods não prontos no DNS
+Campos que não se aplicam ao tipo do Service são omitidos (a API os recusaria).
+O headless só recebe ipFamilyPolicy, ipFamilies e publishNotReadyAddresses.
 Parâmetros opcionais (dict):
   ports      lista de {name, port, targetPort, protocol, nodePort};
              padrão: uma porta "http" em service.port -> targetPort "http"
   nameSuffix sufixo do nome (ex.: "hl")
   headless   true para clusterIP: None
+  publishNotReadyAddresses  substitui o value (ex.: true no headless de um
+             StatefulSet, para os pares se encontrarem antes de ficarem prontos)
 */}}
 {{- define "common.service" -}}
 {{- $root := . }}{{- $values := dict }}{{- $params := dict }}
@@ -60,10 +77,56 @@ metadata:
     {{- toYaml . | nindent 4 }}
   {{- end }}
 spec:
+  {{- $type := $svc.type | default "ClusterIP" }}
   {{- if $params.headless }}
   clusterIP: None
   {{- else }}
-  type: {{ $svc.type | default "ClusterIP" }}
+  type: {{ $type }}
+  {{- with $svc.clusterIP }}
+  clusterIP: {{ . }}
+  {{- end }}
+  {{- with $svc.sessionAffinity }}
+  sessionAffinity: {{ . }}
+  {{- end }}
+  {{- with $svc.sessionAffinityConfig }}
+  sessionAffinityConfig:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  {{- with $svc.internalTrafficPolicy }}
+  internalTrafficPolicy: {{ . }}
+  {{- end }}
+  {{- if has $type (list "NodePort" "LoadBalancer") }}
+  {{- with $svc.externalTrafficPolicy }}
+  externalTrafficPolicy: {{ . }}
+  {{- end }}
+  {{- end }}
+  {{- if eq $type "LoadBalancer" }}
+  {{- with $svc.loadBalancerClass }}
+  loadBalancerClass: {{ . }}
+  {{- end }}
+  {{- with $svc.loadBalancerIP }}
+  loadBalancerIP: {{ . }}
+  {{- end }}
+  {{- with $svc.loadBalancerSourceRanges }}
+  loadBalancerSourceRanges:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  {{- if hasKey $svc "allocateLoadBalancerNodePorts" }}
+  allocateLoadBalancerNodePorts: {{ $svc.allocateLoadBalancerNodePorts }}
+  {{- end }}
+  {{- end }}
+  {{- end }}
+  {{- with $svc.ipFamilyPolicy }}
+  ipFamilyPolicy: {{ . }}
+  {{- end }}
+  {{- with $svc.ipFamilies }}
+  ipFamilies:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  {{- $publish := $svc.publishNotReadyAddresses }}
+  {{- if hasKey $params "publishNotReadyAddresses" }}{{- $publish = $params.publishNotReadyAddresses }}{{- end }}
+  {{- if $publish }}
+  publishNotReadyAddresses: true
   {{- end }}
   ports:
     {{- range $ports }}

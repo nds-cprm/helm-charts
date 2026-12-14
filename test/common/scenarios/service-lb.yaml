@@ -1,0 +1,27 @@
+# Service LoadBalancer com todas as opções; o headless do worker só recebe as
+# opções compatíveis e publishNotReadyAddresses pelo parâmetro.
+service:
+  type: LoadBalancer
+  port: 8080
+  clusterIP: 10.96.0.50
+  sessionAffinity: ClientIP
+  sessionAffinityConfig:
+    clientIP:
+      timeoutSeconds: 600
+  internalTrafficPolicy: Local
+  externalTrafficPolicy: Local
+  loadBalancerClass: example.org/lb
+  loadBalancerIP: 192.0.2.10
+  loadBalancerSourceRanges:
+    - 10.0.0.0/8
+  allocateLoadBalancerNodePorts: false
+  ipFamilyPolicy: PreferDualStack
+  ipFamilies: [IPv4, IPv6]
+worker:
+  enabled: true
+  service:
+    port: 9000
+    # ClusterIP: externalTrafficPolicy e loadBalancer* são omitidos
+    externalTrafficPolicy: Local
+    loadBalancerSourceRanges: [10.0.0.0/8]
+    sessionAffinity: ClientIP

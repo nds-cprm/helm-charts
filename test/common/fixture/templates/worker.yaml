@@ -62,7 +62,7 @@ spec:
 ---
 {{ include "common.service" $w }}
 ---
-{{ include "common.service" (merge (dict "nameSuffix" "hl" "headless" true "ports" (list (dict "name" "http" "port" 9000) (dict "name" "metrics" "port" 9090 "targetPort" 9091 "protocol" "TCP"))) $w) }}
+{{ include "common.service" (merge (dict "nameSuffix" "hl" "headless" true "publishNotReadyAddresses" true "ports" (list (dict "name" "http" "port" 9000) (dict "name" "metrics" "port" 9090 "targetPort" 9091 "protocol" "TCP"))) $w) }}
 ---
 {{ include "common.hpa" (merge (dict "kind" "StatefulSet") $w) }}
 ---

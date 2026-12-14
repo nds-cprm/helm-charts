@@ -248,7 +248,7 @@ O template do chart fica com uma linha, por exemplo `{{- include "common.service
 | Helper | Values lidos | Parâmetros extras (dict) |
 |---|---|---|
 | `common.serviceaccount` | `serviceAccount.{create,name,annotations,automount}` | — |
-| `common.service` | `service.{type,port,nodePort,annotations}` | `ports`, `nameSuffix`, `headless` |
+| `common.service` | `service.{type,port,nodePort,annotations}`; opcionais `clusterIP`, `sessionAffinity`(`Config`), `internalTrafficPolicy`, `externalTrafficPolicy` (só NodePort/LoadBalancer), `loadBalancerClass`/`IP`/`SourceRanges`, `allocateLoadBalancerNodePorts` (só LoadBalancer), `ipFamilyPolicy`, `ipFamilies`, `publishNotReadyAddresses`. Campos que não se aplicam ao tipo são omitidos; o headless só recebe os de IP family e `publishNotReadyAddresses` | `ports`, `nameSuffix`, `headless`, `publishNotReadyAddresses` |
 | `common.hpa` | `autoscaling.*` | `kind` (padrão `Deployment`) |
 | `common.ingress` | `ingress.{enabled,className,annotations,tls,hosts}`; cada path aceita `serviceName`/`servicePort` | `serviceName`, `servicePort` |
 | `common.pvc` | `persistence.*` (ver [Persistência](#persistência-pvc)) | `persistence`, `nameSuffix` |

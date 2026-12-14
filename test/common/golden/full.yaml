@@ -159,6 +159,7 @@ metadata:
     app.kubernetes.io/managed-by: Helm
 spec:
   clusterIP: None
+  publishNotReadyAddresses: true
   ports:
     - port: 9000
       targetPort: http
