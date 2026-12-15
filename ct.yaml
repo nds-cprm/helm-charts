@@ -1,0 +1,11 @@
+# Configuração do chart-testing (https://github.com/helm/chart-testing)
+target-branch: main
+chart-dirs:
+  - charts
+excluded-charts:
+  - geonode   # mantido em repositório próprio
+  - teste
+chart-repos:
+  - nds-cprm=https://nds-cprm.github.io/helm-charts/
+validate-maintainers: false
+check-version-increment: true

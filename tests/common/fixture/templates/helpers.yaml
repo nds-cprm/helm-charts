@@ -21,6 +21,8 @@ data:
   generatedDefaultLength: {{ include "common.secrets.value" (dict "context" $ "secretName" "nao-existe" "key" "k" "generate" true) | len | quote }}
   tplvalues: {{ include "common.tplvalues.render" (dict "value" "{{ .Release.Name }}-{{ .Release.Namespace }}" "context" $) | quote }}
   {{- /* label de versão: appVersion simulado (o chart de teste tem appVersion fixo) */}}
+  claimName: {{ include "common.pvc.claimName" (dict "context" $ "nameSuffix" "data" "persistence" (dict "enabled" true)) | quote }}
+  claimNameExisting: {{ include "common.pvc.claimName" (dict "context" $ "persistence" (dict "enabled" true "existingClaim" "{{ .Release.Name }}-legado")) | quote }}
   versionLabel: {{ include "common.labels.version" . | quote }}
   versionLabelBuild: {{ include "common.labels.version" (dict "context" (dict "Chart" (dict "AppVersion" "1.0.0+build.7"))) | quote }}
   versionLabelLong: {{ include "common.labels.version" (dict "context" (dict "Chart" (dict "AppVersion" (printf "%s-%s" (repeat 61 "a") "+x")))) | quote }}
