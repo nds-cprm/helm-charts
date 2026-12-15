@@ -49,6 +49,9 @@ spec:
           env:
             {{- . | nindent 12 }}
           {{- end }}
+          {{- with (include "common.container.probes" $w) }}
+          {{- . | nindent 10 }}
+          {{- end }}
         {{- with (include "common.pod.extraContainers" (merge (dict "inherit" true) $w)) }}
         {{- . | nindent 8 }}
         {{- end }}

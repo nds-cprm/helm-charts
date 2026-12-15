@@ -266,6 +266,15 @@ spec:
               mountPath: /config
             - mountPath: /extra
               name: extra
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: 8080
+            periodSeconds: 20
+          readinessProbe:
+            httpGet:
+              path: /ready
+              port: 8080
       nodeSelector:
         zone: 'common-test-a'
       affinity:

@@ -233,6 +233,15 @@ spec:
           volumeMounts:
             - name: config
               mountPath: /config
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: 8080
+            periodSeconds: 20
+          readinessProbe:
+            httpGet:
+              path: /ready
+              port: 8080
         - image: docker.io/library/busybox:1.38
           name: sidecar
           securityContext:

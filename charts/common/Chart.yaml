@@ -4,7 +4,8 @@ description: |-
   Biblioteca de helpers compartilhados pelos charts deste repositório:
   nomes, labels e imagem (com global.imageRegistry); fragmentos do Pod
   (securityContext não-root com adaptação ao OpenShift/OKD, extras de env,
-  volumes e hosts, init containers, sidecars e espera por dependências);
+  volumes e hosts, probes, init containers, sidecars e espera por
+  dependências);
   e recursos padronizados (Service, ServiceAccount, Ingress, HPA,
   PodDisruptionBudget, PersistentVolumeClaim, Secret com existingSecret e
   teste de conexão).

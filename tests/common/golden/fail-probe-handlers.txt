@@ -1,0 +1,1 @@
+readinessProbe: informe um só handler (recebido: tcpSocket, exec)

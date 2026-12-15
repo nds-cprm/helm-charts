@@ -249,6 +249,15 @@ spec:
           volumeMounts:
             - name: config
               mountPath: /config
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: 8080
+            periodSeconds: 20
+          readinessProbe:
+            httpGet:
+              path: /ready
+              port: 8080
         - image: example.org/exporter:3.0
           name: metrics
           ports:

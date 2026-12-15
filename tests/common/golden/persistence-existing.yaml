@@ -215,6 +215,15 @@ spec:
               mountPath: /data
             - name: cache
               mountPath: /cache
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: 8080
+            periodSeconds: 20
+          readinessProbe:
+            httpGet:
+              path: /ready
+              port: 8080
 ---
 apiVersion: apps/v1
 kind: StatefulSet

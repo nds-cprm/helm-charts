@@ -1,0 +1,1 @@
+worker.startupProbe.enabled é true, mas a probe não tem handler (httpGet, tcpSocket, exec ou grpc)

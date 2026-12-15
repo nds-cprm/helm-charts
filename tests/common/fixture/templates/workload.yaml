@@ -1,5 +1,12 @@
 {{- /* Deployment com contexto raiz: todos os helpers de pod e container */ -}}
 {{- $auth := .Values.auth }}
+{{- $probes := `
+livenessProbe:
+  httpGet: {path: /healthz, port: 8080}
+  periodSeconds: 20
+readinessProbe:
+  httpGet: {path: /ready, port: 8080}
+` }}
 {{- $secretName := include "common.secrets.name" (dict "context" $ "nameSuffix" "auth" "existingSecret" $auth.existingSecret) }}
 apiVersion: apps/v1
 kind: Deployment
@@ -86,6 +93,9 @@ spec:
             - name: cache
               mountPath: /cache
             {{- end }}
+          {{- with (include "common.container.probes" (dict "context" $ "defaults" $probes)) }}
+          {{- . | nindent 10 }}
+          {{- end }}
         {{- with (include "common.pod.extraContainers" .) }}
         {{- . | nindent 8 }}
         {{- end }}

@@ -1,0 +1,6 @@
+# Erro esperado: dois handlers na mesma probe.
+readinessProbe:
+  tcpSocket:
+    port: 8080
+  exec:
+    command: ["true"]

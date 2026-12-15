@@ -1,0 +1,6 @@
+# Erro esperado: probe ligada sem handler (worker sem defaults).
+worker:
+  enabled: true
+  startupProbe:
+    enabled: true
+    periodSeconds: 5

@@ -1,0 +1,27 @@
+# Probes: handler de outro tipo substitui o do default (liveness), handler do
+# mesmo tipo combinado com ele (readiness: só path, mantém a porta), campos de
+# tempo combinados, startup só pelo value; no worker (sem defaults), probe só
+# pelo value e com tpl, e readiness desligada mesmo com handler.
+livenessProbe:
+  tcpSocket:
+    port: 8080
+  failureThreshold: 5
+readinessProbe:
+  httpGet:
+    path: /custom
+startupProbe:
+  exec:
+    command: ["cat", "/tmp/started"]
+  failureThreshold: 30
+  periodSeconds: 5
+worker:
+  enabled: true
+  livenessProbe:
+    httpGet:
+      path: "/{{ .Release.Name }}/health"
+      port: 9000
+  readinessProbe:
+    enabled: false
+    httpGet:
+      path: /ignored
+      port: 9000

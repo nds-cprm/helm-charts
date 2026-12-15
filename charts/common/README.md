@@ -49,6 +49,7 @@ Todo helper aceita:
 | `common.container.extraEnvFrom` | itens de `extraEnvFrom` (`configMapRef`/`secretRef`) |
 | `common.pod.extraInitContainers` | itens de `extraInitContainers`, com os defaults de securityContext do container |
 | `common.pod.extraContainers` | itens de `extraContainers` (sidecars), com os defaults de securityContext do container |
+| `common.container.probes` | `livenessProbe`, `readinessProbe` e `startupProbe` a partir dos values de mesmo nome, combinados com as probes padrão do chart (parâmetro `defaults`); ver [Probes](#probes) |
 | `common.initContainers.waitFor` | init container que espera uma dependência por TCP (`host`/`port`) ou HTTP (`url`) |
 
 Os fragmentos de Pod saem vazios quando não há valores. Use-os com `with` para não gerar linhas em branco:
@@ -89,6 +90,33 @@ Em charts com vários componentes, o parâmetro `inherit: true` (com contexto em
 ```yaml
 {{- include "common.pod.extraVolumes" (dict "context" $ "component" "master" "values" .Values.master "inherit" true) }}
 ```
+
+## Probes
+
+`common.container.probes` combina as probes padrão do chart (parâmetro `defaults`, dict ou string YAML) com os values `livenessProbe`, `readinessProbe` e `startupProbe`:
+
+```yaml
+{{- define "app.probes.defaults" -}}
+livenessProbe:
+  httpGet: {path: /, port: http}
+readinessProbe:
+  httpGet: {path: /, port: http}
+{{- end }}
+
+      containers:
+        - name: app
+          {{- with (include "common.container.probes" (dict "context" $ "defaults" (include "app.probes.defaults" .))) }}
+          {{- . | nindent 10 }}
+          {{- end }}
+```
+
+- Os campos do value (`initialDelaySeconds`, `periodSeconds`, `failureThreshold`...) substituem os do padrão, chave a chave.
+- Um handler no value (`httpGet`, `tcpSocket`, `exec` ou `grpc`) do mesmo tipo do padrão é combinado com ele chave a chave: `readinessProbe.httpGet.path` sozinho mantém a porta do padrão. Um handler de outro tipo substitui o padrão inteiro, porque o merge do Helm somaria os dois e a API aceita um só.
+- `enabled: false` omite a probe.
+- Uma probe sem handler (sem padrão e sem handler no value) é omitida. Com `enabled: true` e sem handler, o render falha, assim como com dois handlers.
+- Os valores passam por `tpl`.
+
+Nos values do chart, declare as três chaves vazias (`livenessProbe: {}`) e documente o padrão em comentário.
 
 ## Init containers e sidecars
 
