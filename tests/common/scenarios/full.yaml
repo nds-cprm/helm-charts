@@ -16,12 +16,14 @@ serviceAccount:
 automountServiceAccountToken: true
 podAnnotations:
   example.org/note: "true"
-# podLabels: tpl, número vira string, e a chave do selector é descartada
+# podLabels: tpl, número vira string, e chaves do selector, version e
+# managed-by são descartadas
 podLabels:
   example.org/team: geo
   example.org/release: "{{ .Release.Name }}"
   example.org/tier: 1
   app.kubernetes.io/name: outro
+  app.kubernetes.io/managed-by: outro
 podSecurityContext:
   fsGroup: 2000
   runAsUser: 1000

@@ -207,6 +207,8 @@ spec:
       labels:
         app.kubernetes.io/name: fixture
         app.kubernetes.io/instance: ci
+        app.kubernetes.io/version: "1.0.0"
+        app.kubernetes.io/managed-by: Helm
         example.org/release: ci
         example.org/team: geo
         example.org/tier: "1"
@@ -372,6 +374,8 @@ spec:
         app.kubernetes.io/name: fixture
         app.kubernetes.io/instance: ci
         app.kubernetes.io/component: worker
+        app.kubernetes.io/version: "1.0.0"
+        app.kubernetes.io/managed-by: Helm
         example.org/role: worker
     spec:
       automountServiceAccountToken: true

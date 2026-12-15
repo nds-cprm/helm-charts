@@ -168,6 +168,8 @@ spec:
       labels:
         app.kubernetes.io/name: fixture
         app.kubernetes.io/instance: ci
+        app.kubernetes.io/version: "1.0.0"
+        app.kubernetes.io/managed-by: Helm
     spec:
       serviceAccountName: default
       automountServiceAccountToken: false
@@ -238,6 +240,8 @@ spec:
         app.kubernetes.io/name: fixture
         app.kubernetes.io/instance: ci
         app.kubernetes.io/component: worker
+        app.kubernetes.io/version: "1.0.0"
+        app.kubernetes.io/managed-by: Helm
     spec:
       automountServiceAccountToken: false
       securityContext:
