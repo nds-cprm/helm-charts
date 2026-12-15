@@ -202,19 +202,21 @@ service:
 
 ingress:
   enabled: false
+  # IngressClass do controlador (ex.: nginx, ou openshift-default no OpenShift).
+  # Vazio: usa a classe padrão do cluster.
   className: ""
   annotations: {}
-    # kubernetes.io/ingress.class: nginx
-    # kubernetes.io/tls-acme: "true"
+    # cert-manager.io/cluster-issuer: letsencrypt
+  # Troque pelo host real. chart-example.local é só um exemplo.
   hosts:
-    - host: nginx-unprivileged.apps-crc.testing
+    - host: chart-example.local
       paths:
         - path: /
           pathType: ImplementationSpecific
   tls: []
-  #  - secretName: nginx-unprivileged-tls
+  #  - secretName: chart-example-tls
   #    hosts:
-  #      - nginx-unprivileged.apps-crc.testing
+  #      - chart-example.local
 
 resources: {}
   # We usually recommend not to specify default resources and to leave this as a conscious

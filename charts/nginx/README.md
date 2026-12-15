@@ -113,7 +113,7 @@ Opções sem valor padrão (—) só aparecem no manifesto quando informadas, e 
 | `ingress.enabled` | Indica se um recurso Ingress deve ser criado para o Nginx. | `false` | `true` |
 | `ingress.className` | Classe do Ingress a ser usada. | `""` | `nginx` |
 | `ingress.annotations` | Anotações a serem adicionadas ao Ingress do Nginx. | `{}` | `{cert-manager.io/cluster-issuer: letsencrypt}` |
-| `ingress.hosts` | Lista de hosts para o Ingress do Nginx. | `- host: nginx-unprivileged.apps-crc.testing...` | `[{host: www.example.org, paths: [{path: /, pathType: Prefix}]}]` |
+| `ingress.hosts` | Lista de hosts para o Ingress do Nginx. | `[{host: chart-example.local, paths: [{path: /, pathType: ImplementationSpecific}]}]` | `[{host: www.example.org, paths: [{path: /, pathType: Prefix}]}]` |
 | `ingress.tls` | Configurações de TLS para o Ingress do Nginx. | `[]` | `[{secretName: www-tls, hosts: [www.example.org]}]` |
 
 ### Escala e disponibilidade
