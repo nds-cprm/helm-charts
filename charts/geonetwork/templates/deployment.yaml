@@ -5,6 +5,13 @@ metadata:
   name: {{ include "common.names.fullname" . }}
   labels:
     {{- include "common.labels.standard" . | nindent 4 }}
+{{- /* Values da 0.2.x: ignorados em silêncio, o "pvc" faria o upgrade apagar o PVC antigo */}}
+{{- if hasKey .Values "pvc" }}
+{{- fail "pvc foi substituído por persistence na 1.0.0 (pvc.data -> persistence.data, pvc.index -> persistence.index; para um release existente, use storageClass: \"-\"). Veja \"Atualização a partir da 0.2.x\" no README" }}
+{{- end }}
+{{- if dig "enabled" false (.Values.autoscaling | default dict) }}
+{{- fail "autoscaling foi removido na 1.0.0: o GeoNetwork 3.10 roda com uma réplica só. Remova autoscaling dos values" }}
+{{- end }}
 {{- /* O GeoNetwork 3.x não roda em cluster: índice Lucene e tarefas agendadas são locais ao pod */}}
 {{- if gt (int .Values.replicaCount) 1 }}
 {{- fail (printf "replicaCount: o GeoNetwork 3.10 só roda com uma réplica (0 ou 1), recebido %v" .Values.replicaCount) }}

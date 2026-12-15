@@ -49,6 +49,24 @@ Os PVCs criados pelo chart têm `keep: true` por padrão e continuam no namespac
 
 ## Configuração
 
+### Validação dos values
+
+O chart traz um `values.schema.json`, que o Helm aplica no `install`, no `upgrade`, no `template` e no `lint`. Ele recusa, antes de criar qualquer recurso:
+
+* a falta de `image.repository`, `containerPort`, `service.port` ou `persistence.<v>.mountPath`, e tipos ou valores inválidos (por exemplo `service.type: Foo`, `extraEnv` como mapa em vez de lista, `image.tag: 3.10` sem aspas, que o YAML lê como o número `3.1`, `persistence.data.size: 5GB` ou `mountPath` relativo);
+* `replicaCount` maior que 1, e `strategy.type: Recreate` com `strategy.rollingUpdate`;
+* com `database.enabled: true`, `type` diferente de `postgres`/`postgis` e `host`, `port`, `name` ou `username` vazios;
+* securityContext que a SCC `restricted-v2` do OpenShift/OKD (e o Pod Security `restricted`) barraria, no pod, no container e nos `extraInitContainers`/`extraContainers`: `privileged: true`, `allowPrivilegeEscalation: true`, `runAsNonRoot: false`, `runAsUser: 0`, capabilities adicionadas além de `NET_BIND_SERVICE` e seccomp diferente de `RuntimeDefault` ou `Localhost`.
+
+Chaves que o schema não conhece são aceitas, com duas exceções vindas da 0.2.x, que o chart recusa com uma mensagem própria: `pvc` (substituído por `persistence`; ignorado, faria o `helm upgrade` apagar os PVCs antigos) e `autoscaling.enabled: true` (removido). A falta de senha do banco (`database.password` ou `database.existingSecret`) também é recusada pelo chart.
+
+```
+Error: values don't meet the specifications of the schema(s) in the following chart(s):
+geonetwork:
+- database: Must validate "then" as "if" was valid
+- database.host: String length must be greater than or equal to 1
+```
+
 Os parâmetros estão agrupados por assunto. A coluna "Exemplo" usa a forma compacta do YAML (`{chave: valor}` para mapas e `[...]` para listas), que pode ser escrita assim no arquivo de values ou expandida em várias linhas. Nas linhas que agrupam vários parâmetros, o exemplo mostra o nome do parâmetro usado. O `values.yaml` traz outros exemplos comentados.
 
 ### Globais
@@ -275,6 +293,8 @@ A 1.0.0 passou a usar a biblioteca `common` e tem mudanças incompatíveis:
 * **Banco:** o Secret `<fullname>-db` guarda só a senha (chave `password`); host, porta, banco e usuário foram para o ConfigMap. Novos values `database.existingSecret` e `database.existingSecretKeys`.
 * **Porta:** a porta do container e do Service se chama `http` (antes `tcp-<porta>`), e o Service encaminha pelo nome. Novo value `containerPort`.
 * **securityContext não-root** por padrão e `automountServiceAccountToken: false`.
+* **Uma réplica só:** `autoscaling` foi removido e `replicaCount` aceita só 0 ou 1. Com PVC, o Deployment usa `strategy: Recreate`.
+* **Validação:** values com `pvc` ou `autoscaling.enabled: true` são recusados (ver [Validação dos values](#validação-dos-values)), para um values da 0.2.x esquecido não fazer o upgrade apagar os PVCs. Com `database.enabled`, `database.type` só aceita `postgres` ou `postgis`: o `type: ""` do values padrão da 0.2.x é recusado (na 1.0.0, o padrão é `postgres`).
 
 Exemplo de values da 0.2.x convertido:
 
