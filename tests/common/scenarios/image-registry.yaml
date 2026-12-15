@@ -3,6 +3,13 @@
 # o busybox do helm test e do waitFor. extraContainers não mudam.
 global:
   imageRegistry: mirror.example.org/proxy/
+  # credencial do mirror: junta com imagePullSecrets do chart, sem repetir
+  imagePullSecrets:
+    - mirror-cred
+    - name: "{{ .Release.Name }}-pull"
+imagePullSecrets:
+  - mirror-cred
+  - name: app-cred
 image:
   registry: registry.example.org:5000
   repository: team/app

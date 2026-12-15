@@ -10,20 +10,32 @@ renderizar; use com "with" para não deixar linhas em branco:
 
 {{/*
 imagePullSecrets: aceita lista de nomes ou de objetos {name: ...}.
-Usa <values>.imagePullSecrets ou, se ausente, .Values.imagePullSecrets da raiz.
+Junta <values>.imagePullSecrets (ou, se ausente, .Values.imagePullSecrets da
+raiz) com global.imagePullSecrets, sem repetir nomes. Os nomes passam por "tpl".
+global.imagePullSecrets vale também para os subcharts; use junto com
+global.imageRegistry quando o mirror exigir credencial.
 */}}
 {{- define "common.pod.imagePullSecrets" -}}
 {{- $root := . }}{{- $values := dict }}
 {{- if hasKey . "context" }}{{- $root = .context }}{{- $values = get . "values" | default $root.Values }}{{- else }}{{- $values = .Values }}{{- end -}}
-{{- $secrets := $values.imagePullSecrets | default $root.Values.imagePullSecrets }}
-{{- if $secrets -}}
+{{- $secrets := $values.imagePullSecrets | default $root.Values.imagePullSecrets | default list }}
+{{- $global := ($root.Values.global | default dict).imagePullSecrets | default list }}
+{{- $names := list }}
+{{- range (concat $secrets $global) }}
+{{- $name := "" }}
+{{- if kindIs "string" . }}
+{{- $name = . }}
+{{- else if kindIs "map" . }}
+{{- $name = get . "name" | default "" | toString }}
+{{- end }}
+{{- with $name }}
+{{- $names = append $names (tpl . $root) }}
+{{- end }}
+{{- end }}
+{{- with ($names | uniq) -}}
 imagePullSecrets:
-{{- range $secrets }}
-  {{- if kindIs "string" . }}
+{{- range . }}
   - name: {{ . }}
-  {{- else }}
-  - {{ toYaml . | indent 4 | trim }}
-  {{- end }}
 {{- end }}
 {{- end }}
 {{- end }}

@@ -33,7 +33,7 @@ Todo helper aceita:
 | `common.labels.version` | valor do label `app.kubernetes.io/version` (o `appVersion` ajustado às regras de label: `+` e caracteres inválidos viram `_`, até 63 caracteres) |
 | `common.labels.matchLabels` | labels de seleção (**imutáveis** em Deployment/StatefulSet) |
 | `common.images.image` | `[registry/]repository(:tag\|@digest)`; a tag padrão é o `appVersion`; falha com mensagem clara (citando o componente) sem `image.repository`. Use aspas em tags numéricas (`tag: "1.30"`): sem aspas o YAML lê `1.3` |
-| `common.pod.imagePullSecrets` | bloco `imagePullSecrets` (aceita nomes ou objetos) |
+| `common.pod.imagePullSecrets` | bloco `imagePullSecrets`: junta os do chart ou componente com `global.imagePullSecrets`, sem repetir; aceita nomes ou objetos `{name}`; nomes com `tpl` |
 | `common.pod.automountServiceAccountToken` | linha `automountServiceAccountToken` do Pod a partir do value de mesmo nome; padrão `false`; em componente, cai para o value da raiz; parâmetro `automount` substitui |
 | `common.pod.scheduling` | `nodeSelector`, `affinity`, `tolerations`, `topologySpreadConstraints`, `priorityClassName` |
 | `common.images.globalRegistry` | aplica `global.imageRegistry` a uma referência de imagem (string); usado por `common.images.image` e pelo busybox do `helm test` e do `waitFor` |
@@ -129,7 +129,7 @@ Com `global.imageRegistry`, todas as imagens montadas pela `common` passam a vir
 | `docker.io/library/busybox:1.38` | `harbor.example.org/dockerhub/library/busybox:1.38` |
 | `team/app` com `image.registry: registry.example.org:5000` | `harbor.example.org/dockerhub/team/app:<tag>` |
 
-Imagens de `extraContainers`/`extraInitContainers` são strings livres e não mudam. Por ser `global`, o valor também vale para os subcharts. Se o mirror exigir credencial, informe `imagePullSecrets`.
+Imagens de `extraContainers`/`extraInitContainers` são strings livres e não mudam. Por ser `global`, o valor também vale para os subcharts. Se o mirror exigir credencial, informe `global.imagePullSecrets`. Os segredos são somados aos `imagePullSecrets` do chart, sem repetir, valem para os subcharts e também entram no pod do `helm test`.
 
 ## Segredos (`existingSecret`)
 

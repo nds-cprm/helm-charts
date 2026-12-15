@@ -150,6 +150,10 @@ spec:
         app.kubernetes.io/name: fixture
         app.kubernetes.io/instance: ci
     spec:
+      imagePullSecrets:
+        - name: mirror-cred
+        - name: app-cred
+        - name: ci-pull
       serviceAccountName: default
       automountServiceAccountToken: false
       securityContext:
@@ -312,6 +316,10 @@ metadata:
     "helm.sh/hook": test
 spec:
   automountServiceAccountToken: false
+  imagePullSecrets:
+    - name: mirror-cred
+    - name: app-cred
+    - name: ci-pull
   securityContext:
     fsGroupChangePolicy: OnRootMismatch
     runAsGroup: 65534
@@ -354,6 +362,10 @@ metadata:
     "helm.sh/hook": test
 spec:
   automountServiceAccountToken: false
+  imagePullSecrets:
+    - name: mirror-cred
+    - name: app-cred
+    - name: ci-pull
   securityContext:
     fsGroupChangePolicy: OnRootMismatch
     runAsGroup: 65534
