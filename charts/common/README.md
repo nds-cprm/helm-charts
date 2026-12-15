@@ -6,7 +6,7 @@ Não gera recursos sozinha. Cada chart a declara como dependência:
 ```yaml
 dependencies:
   - name: common
-    version: 0.2.0
+    version: 1.0.0
     repository: file://../common
 ```
 
