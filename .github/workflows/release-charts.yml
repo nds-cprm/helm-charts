@@ -7,10 +7,12 @@ on:
   workflow_dispatch:
 
 jobs:
+  # Valida só os charts que vão ser publicados (versão sem tag). Charts ainda
+  # não refeitos não bloqueiam o release dos outros.
   lint-test:
     uses: ./.github/workflows/lint-test.yml
     with:
-      all: true
+      publish: true
 
   release:
     needs: lint-test

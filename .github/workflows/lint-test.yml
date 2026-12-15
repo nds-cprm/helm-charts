@@ -9,8 +9,10 @@ on:
       - ".github/**"
   workflow_call:
     inputs:
-      all:
-        description: Valida todos os charts, não só os alterados
+      publish:
+        description: >-
+          Valida só os charts que o release vai publicar (versão sem a tag
+          <nome>-<versão>), em vez dos alterados no PR
         type: boolean
         default: false
 
@@ -55,37 +57,36 @@ jobs:
       - name: List charts to validate
         id: list
         run: |
-          all="${{ inputs.all }}"
-          changed=$(ct list-changed --config ct.yaml --target-branch "${{ github.event.repository.default_branch }}")
-          # A biblioteca "common" é embutida nos outros charts: se ela mudou,
-          # todos os charts que a usam precisam ser validados de novo.
-          if echo "$changed" | grep -qx 'charts/common'; then
-            all=true
+          if [ "${{ inputs.publish }}" = "true" ]; then
+            # release: só o que o chart-releaser vai publicar
+            charts=$(.github/scripts/list-charts.sh unpublished)
+          else
+            # PR: charts alterados em relação à branch padrão
+            charts=$(ct list-changed --config ct.yaml --target-branch "${{ github.event.repository.default_branch }}")
+            # A biblioteca "common" é embutida nos charts que dependem dela: se
+            # ela mudou, esses charts são validados de novo (sem exigir bump).
+            if echo "$charts" | grep -qx 'charts/common'; then
+              charts=$(printf '%s\n%s\n' "$charts" "$(.github/scripts/list-charts.sh common-dependents)" | sed '/^$/d' | sort -u)
+            fi
           fi
-          if [ "$all" = "true" ]; then
-            changed=$(ct list-changed --config ct.yaml --all)
-          fi
-          echo "$changed"
-          echo "all=$all" >> "$GITHUB_OUTPUT"
+          echo "$charts"
           {
             echo "charts<<EOF"
-            echo "$changed"
+            echo "$charts"
             echo "EOF"
+            # lista separada por vírgula para o "ct lint --charts"
+            echo "csv=$(echo "$charts" | paste -sd, -)"
           } >> "$GITHUB_OUTPUT"
 
       - name: Lint charts (ct lint)
         if: steps.list.outputs.charts != ''
         run: |
-          if [ "${{ inputs.all }}" = "true" ]; then
-            ct lint --config ct.yaml --all --check-version-increment=false
-          else
-            # charts alterados: lint completo, incluindo o bump de versão
+          if [ "${{ inputs.publish }}" != "true" ]; then
+            # charts alterados no PR: lint completo, incluindo o bump de versão
             ct lint --config ct.yaml --target-branch "${{ github.event.repository.default_branch }}"
-            # "common" alterada: lint de todos os charts, sem exigir bump
-            if [ "${{ steps.list.outputs.all }}" = "true" ]; then
-              ct lint --config ct.yaml --all --check-version-increment=false
-            fi
           fi
+          # lista final (no PR, inclui os dependentes da common), sem exigir bump
+          ct lint --config ct.yaml --charts "${{ steps.list.outputs.csv }}" --check-version-increment=false
 
       - name: Validate manifests (kubeconform)
         if: steps.list.outputs.charts != ''

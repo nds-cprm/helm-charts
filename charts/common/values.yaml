@@ -1,0 +1,2 @@
+# Biblioteca de helpers: não tem values próprios.
+# Os charts que dependem dela leem os próprios values (ver README.md).
