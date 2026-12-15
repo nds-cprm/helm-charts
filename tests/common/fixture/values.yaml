@@ -74,3 +74,9 @@ worker:
 ext:
   ingress:
     enabled: false
+# Componente "db": porta principal que não fala HTTP (portName e helm test TCP).
+db:
+  enabled: false
+  service:
+    type: ClusterIP
+    port: 5432

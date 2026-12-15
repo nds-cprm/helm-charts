@@ -294,14 +294,37 @@ O template do chart fica com uma linha, por exemplo `{{- include "common.service
 | Helper | Values lidos | Parâmetros extras (dict) |
 |---|---|---|
 | `common.serviceaccount` | `serviceAccount.{create,name,annotations,automount}` | — |
-| `common.service` | `service.{type,port,nodePort,annotations}` (`port` obrigatório sem o parâmetro `ports`); opcionais `clusterIP`, `sessionAffinity`(`Config`), `internalTrafficPolicy`, `externalTrafficPolicy` (só NodePort/LoadBalancer), `loadBalancerClass`/`IP`/`SourceRanges`, `allocateLoadBalancerNodePorts` (só LoadBalancer), `ipFamilyPolicy`, `ipFamilies`, `publishNotReadyAddresses`. Campos que não se aplicam ao tipo são omitidos; o headless só recebe os de IP family e `publishNotReadyAddresses` | `ports`, `nameSuffix`, `headless`, `publishNotReadyAddresses` |
+| `common.service` | `service.{type,port,nodePort,annotations}` (`port` obrigatório sem o parâmetro `ports`); opcionais `clusterIP`, `sessionAffinity`(`Config`), `internalTrafficPolicy`, `externalTrafficPolicy` (só NodePort/LoadBalancer), `loadBalancerClass`/`IP`/`SourceRanges`, `allocateLoadBalancerNodePorts` (só LoadBalancer), `ipFamilyPolicy`, `ipFamilies`, `publishNotReadyAddresses`. Campos que não se aplicam ao tipo são omitidos; o headless só recebe os de IP family e `publishNotReadyAddresses` | `ports`, `portName` (padrão `http`), `nameSuffix`, `headless`, `publishNotReadyAddresses` |
 | `common.hpa` | `autoscaling.*`; `minReplicas` padrão 1; `maxReplicas` obrigatório e >= `minReplicas` | `kind` (padrão `Deployment`) |
 | `common.ingress` | `ingress.{enabled,className,annotations,tls,hosts}`; cada path aceita `serviceName`/`servicePort`; host sem `paths` e path sem `path` usam `/`; falha se não houver porta (`servicePort` ou `service.port`) | `serviceName`, `servicePort` |
 | `common.pvc` | `persistence.*` (ver [Persistência](#persistência-pvc)) | `persistence`, `nameSuffix` |
 | `common.pdb` | `pdb.{enabled,minAvailable,maxUnavailable,unhealthyPodEvictionPolicy}`; sem limites usa `maxUnavailable: 1`; falha se `minAvailable` >= réplicas fixas | — |
-| `common.testConnection` | `service.port` | `port`, `path`, `image`, `resources` |
+| `common.testConnection` | `service.port` | `port`, `path`, `tcp` (`nc -z` em vez de `wget`, para portas que não falam HTTP), `image`, `resources` |
 
 O pod de teste tem resources padrão (requests `10m`/`16Mi`, limits `100m`/`32Mi`; parâmetro `resources` substitui, `{}` omite), para ser aceito em namespaces com ResourceQuota e sem LimitRange. Ele usa os `imagePullSecrets` do chart, não monta o token da ServiceAccount e não leva `app.kubernetes.io/name`, para não casar com o selector do Service e do PDB (senão viraria endpoint do Service durante o teste). Em vez disso, usa `app.kubernetes.io/component: test`, ou `<componente>-test`.
+
+### Portas: `containerPort`, `service.port` e o nome da porta
+
+Convenção dos charts do repositório:
+
+- **`containerPort`** (value): a porta em que a aplicação escuta no container. Depende da imagem (o nginx-unprivileged escuta na 8080).
+- **`service.port`** (value): a porta exposta pelo Service. Pode ser diferente da do container (por exemplo, 80).
+- **Nome da porta principal:** o container declara a porta com um nome, e o Service encaminha para esse nome (`targetPort: <nome>`), nunca para o número. O padrão é `http`. Quando a porta não fala HTTP, use o nome do protocolo (`tds`, `amqp`, `openwire`, `postgresql`...) e passe o mesmo nome ao `common.service` com `portName`. Probes também referenciam a porta pelo nome.
+- **`helm test`:** em porta que não fala HTTP, use `common.testConnection` com `tcp: true`.
+
+```yaml
+# deployment.yaml
+          ports:
+            - name: tds
+              containerPort: {{ .Values.containerPort }}
+              protocol: TCP
+# service.yaml
+{{- include "common.service" (dict "context" $ "portName" "tds") }}
+# tests/test-connection.yaml
+{{- include "common.testConnection" (dict "context" $ "tcp" true) }}
+```
+
+Portas adicionais (métricas, console de administração) entram pelo parâmetro `ports` do `common.service`, cada uma com `name`, `port` e `targetPort`.
 
 ## Regras de evolução
 

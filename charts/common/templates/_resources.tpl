@@ -51,7 +51,10 @@ Campos que não se aplicam ao tipo do Service são omitidos (a API os recusaria)
 O headless só recebe ipFamilyPolicy, ipFamilies e publishNotReadyAddresses.
 Parâmetros opcionais (dict):
   ports      lista de {name, port, targetPort, protocol, nodePort};
-             padrão: uma porta "http" em service.port -> targetPort "http"
+             padrão: uma porta <portName> em service.port -> targetPort <portName>
+  portName   nome da porta principal do container (padrão "http"). Use o nome
+             do protocolo quando não for HTTP (ex.: "tds", "amqp", "postgresql");
+             o container precisa declarar a porta com o mesmo nome.
   nameSuffix sufixo do nome (ex.: "hl")
   headless   true para clusterIP: None
   publishNotReadyAddresses  substitui o value (ex.: true no headless de um
@@ -67,7 +70,8 @@ Parâmetros opcionais (dict):
 {{- end }}
 {{- $ports := $params.ports }}
 {{- if not $ports }}
-{{- $ports = list (dict "name" "http" "port" (required (printf "Service %s: informe service.port" $name) $svc.port) "targetPort" "http" "nodePort" $svc.nodePort) }}
+{{- $portName := get $params "portName" | default "http" }}
+{{- $ports = list (dict "name" $portName "port" (required (printf "Service %s: informe service.port" $name) $svc.port) "targetPort" $portName "nodePort" $svc.nodePort) }}
 {{- end }}
 {{- range $ports }}
 {{- if not .port }}
@@ -273,9 +277,10 @@ spec:
 {{- end }}
 
 {{/*
-Pod de teste do "helm test": faz um wget no Service.
+Pod de teste do "helm test": faz um wget no Service (HTTP) ou, com tcp: true,
+só abre uma conexão TCP (nc -z), para portas que não falam HTTP.
 Parâmetros opcionais (dict): port (padrão <values>.service.port),
-path (padrão ""), image (padrão "docker.io/library/busybox:1.38"),
+path (padrão "", só HTTP), tcp (padrão false), image (padrão "docker.io/library/busybox:1.38"),
 resources (padrão: requests 10m/16Mi, limits 100m/32Mi, para namespaces com
 ResourceQuota; {} omite o bloco).
 Roda como não-root (UID 65534 fora do OpenShift) e com filesystem somente leitura.
@@ -315,7 +320,7 @@ spec:
   securityContext:
     {{- include "common.securityContext.pod" (dict "context" $root "podSecurityContext" (dict "runAsUser" 65534 "runAsGroup" 65534)) | nindent 4 }}
   containers:
-    - name: wget
+    - name: {{ ternary "nc" "wget" (eq (toString (get $params "tcp")) "true") }}
       image: {{ include "common.images.globalRegistry" (dict "context" $root "image" ($params.image | default "docker.io/library/busybox:1.38")) }}
       securityContext:
         {{- include "common.securityContext.container" (dict "context" $root "securityContext" (dict "readOnlyRootFilesystem" true)) | nindent 8 }}
@@ -323,8 +328,13 @@ spec:
       resources:
         {{- . | nindent 8 }}
       {{- end }}
+      {{- if eq (toString (get $params "tcp")) "true" }}
+      command: ['nc']
+      args: ['-z', '-w', '5', '{{ $fullName }}', '{{ $port }}']
+      {{- else }}
       command: ['wget']
       args: ['-q', '-O', '/dev/null', '{{ $fullName }}:{{ $port }}{{ $params.path | default "" }}']
+      {{- end }}
   restartPolicy: Never
 {{- end }}
 

@@ -1,0 +1,4 @@
+# Porta principal com outro nome (postgresql): Service com name e targetPort
+# "postgresql", e helm test por TCP (nc -z) em vez de wget.
+db:
+  enabled: true

@@ -1,0 +1,7 @@
+{{- /* Componente "db": porta principal com outro nome (não HTTP) e helm test por TCP */ -}}
+{{- if .Values.db.enabled }}
+{{- $d := dict "context" $ "component" "db" "values" .Values.db }}
+{{ include "common.service" (merge (dict "portName" "postgresql") $d) }}
+---
+{{ include "common.testConnection" (merge (dict "tcp" true) $d) }}
+{{- end }}
