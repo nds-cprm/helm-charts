@@ -1,0 +1,8 @@
+{{- with (include "common.pvc" (dict "context" $ "nameSuffix" "data" "persistence" .Values.persistence.data)) }}
+---
+{{ . }}
+{{- end }}
+{{- with (include "common.pvc" (dict "context" $ "nameSuffix" "index" "persistence" .Values.persistence.index)) }}
+---
+{{ . }}
+{{- end }}

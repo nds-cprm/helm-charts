@@ -1,0 +1,149 @@
+replicaCount: 2
+imagePullSecrets:
+  - name: regcred
+serviceAccount:
+  create: true
+  annotations:
+    example.org/role: catalog
+podAnnotations:
+  example.org/scrape: "false"
+service:
+  type: NodePort
+  port: 8080
+ingress:
+  enabled: true
+  className: nginx
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-body-size: 50m
+  hosts:
+    - host: geonetwork.example.org
+      paths:
+        - path: /geonetwork
+          pathType: Prefix
+  tls:
+    - secretName: geonetwork-tls
+      hosts:
+        - geonetwork.example.org
+persistence:
+  data:
+    enabled: true
+    keep: true
+    storageClass: standard
+    size: 1Gi
+    mountPath: /srv/geonetwork/data
+    accessModes: [ReadWriteOnce]
+  index:
+    enabled: true
+    keep: false
+    storageClass: standard
+    size: 512Mi
+    mountPath: /srv/geonetwork/index
+    accessModes: [ReadWriteOnce]
+resources:
+  requests:
+    cpu: 500m
+    memory: 2560Mi
+  limits:
+    memory: 3Gi
+autoscaling:
+  enabled: true
+  minReplicas: 1
+  maxReplicas: 3
+  targetCPUUtilizationPercentage: 80
+  targetMemoryUtilizationPercentage: 80
+extraHosts:
+  - ip: 10.0.0.10
+    hostnames: [db.example.org]
+nodeSelector:
+  kubernetes.io/os: linux
+tolerations:
+  - key: dedicated
+    operator: Equal
+    value: catalog
+    effect: NoSchedule
+affinity:
+  podAntiAffinity:
+    preferredDuringSchedulingIgnoredDuringExecution:
+      - weight: 100
+        podAffinityTerm:
+          topologyKey: kubernetes.io/hostname
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: geonetwork
+database:
+  existingSecretKeys: {}
+  enabled: true
+  type: postgis
+  host: db.example.org
+  port: "5432"
+  name: geonetwork
+  username: geonetwork
+  password: troque-me
+global:
+  imagePullSecrets: [mirror-cred]
+  openshift:
+    adaptSecurityContext: auto
+automountServiceAccountToken: false
+podLabels:
+  example.org/team: geo
+  example.org/release: "{{ .Release.Name }}"
+extraEnv:
+  - name: TZ
+    value: America/Sao_Paulo
+extraEnvFrom:
+  - configMapRef:
+      name: "{{ .Release.Name }}-geonetwork-env"
+      optional: true
+extraInitContainers:
+  - name: prepare
+    image: docker.io/library/busybox:1.38
+    command: ["sh", "-c", "ls /srv/geonetwork/data"]
+    securityContext:
+      runAsUser: 65534
+    volumeMounts:
+      - name: geonetwork-data
+        mountPath: /srv/geonetwork/data
+extraContainers:
+  - name: sidecar
+    image: docker.io/library/busybox:1.38
+    command: ["sh", "-c", "sleep infinity"]
+    securityContext:
+      runAsUser: 65534
+livenessProbe:
+  initialDelaySeconds: 120
+readinessProbe:
+  exec:
+    command: [healthcheck]
+  periodSeconds: 15
+  timeoutSeconds: 10
+startupProbe:
+  httpGet:
+    path: /geonetwork
+    port: http
+  failureThreshold: 30
+  periodSeconds: 10
+pdb:
+  enabled: true
+  maxUnavailable: 1
+# Exemplo "Filesystem somente leitura" do README
+securityContext:
+  readOnlyRootFilesystem: true
+
+# A imagem grava em /tmp (nss_wrapper, logs da JVM e geonetwork.log),
+# /usr/local/tomcat/temp (caches do GeoNetwork e do GeoTools) e
+# /usr/local/tomcat/work (JSPs compiladas). Dados e índice ficam em persistence.
+extraVolumes:
+  - name: tmp
+    emptyDir: {}
+  - name: tomcat-temp
+    emptyDir: {}
+  - name: tomcat-work
+    emptyDir: {}
+
+extraVolumeMounts:
+  - name: tmp
+    mountPath: /tmp
+  - name: tomcat-temp
+    mountPath: /usr/local/tomcat/temp
+  - name: tomcat-work
+    mountPath: /usr/local/tomcat/work

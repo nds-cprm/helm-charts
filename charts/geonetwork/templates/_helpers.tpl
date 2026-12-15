@@ -1,62 +1,43 @@
 {{/*
-Expand the name of the chart.
+Os helpers do chart delegam para a biblioteca "common".
+Mantidos como API pública, para charts que usem o geonetwork como subchart.
 */}}
+
 {{- define "geonetwork.name" -}}
-{{- default .Chart.Name .Values.nameOverride | trunc 63 | trimSuffix "-" }}
+{{- include "common.names.name" . }}
 {{- end }}
 
-{{/*
-Create a default fully qualified app name.
-We truncate at 63 chars because some Kubernetes name fields are limited to this (by the DNS naming spec).
-If release name contains chart name it will be used as a full name.
-*/}}
 {{- define "geonetwork.fullname" -}}
-{{- if .Values.fullnameOverride }}
-{{- .Values.fullnameOverride | trunc 63 | trimSuffix "-" }}
-{{- else }}
-{{- $name := default .Chart.Name .Values.nameOverride }}
-{{- if contains $name .Release.Name }}
-{{- .Release.Name | trunc 63 | trimSuffix "-" }}
-{{- else }}
-{{- printf "%s-%s" .Release.Name $name | trunc 63 | trimSuffix "-" }}
-{{- end }}
-{{- end }}
+{{- include "common.names.fullname" . }}
 {{- end }}
 
-{{/*
-Create chart name and version as used by the chart label.
-*/}}
 {{- define "geonetwork.chart" -}}
-{{- printf "%s-%s" .Chart.Name .Chart.Version | replace "+" "_" | trunc 63 | trimSuffix "-" }}
+{{- include "common.names.chart" . }}
 {{- end }}
 
-{{/*
-Common labels
-*/}}
 {{- define "geonetwork.labels" -}}
-helm.sh/chart: {{ include "geonetwork.chart" . }}
-{{ include "geonetwork.selectorLabels" . }}
-{{- if .Chart.AppVersion }}
-app.kubernetes.io/version: {{ .Chart.AppVersion | quote }}
-{{- end }}
-app.kubernetes.io/managed-by: {{ .Release.Service }}
+{{- include "common.labels.standard" . }}
 {{- end }}
 
-{{/*
-Selector labels
-*/}}
 {{- define "geonetwork.selectorLabels" -}}
-app.kubernetes.io/name: {{ include "geonetwork.name" . }}
-app.kubernetes.io/instance: {{ .Release.Name }}
+{{- include "common.labels.matchLabels" . }}
+{{- end }}
+
+{{- define "geonetwork.serviceAccountName" -}}
+{{- include "common.names.serviceAccountName" . }}
 {{- end }}
 
 {{/*
-Create the name of the service account to use
+Probes padrão do geonetwork (combinadas com os values por common.container.probes).
 */}}
-{{- define "geonetwork.serviceAccountName" -}}
-{{- if .Values.serviceAccount.create }}
-{{- default (include "geonetwork.fullname" .) .Values.serviceAccount.name }}
-{{- else }}
-{{- default "default" .Values.serviceAccount.name }}
-{{- end }}
+{{- define "geonetwork.probes.defaults" -}}
+livenessProbe:
+  httpGet:
+    path: /geonetwork
+    port: http
+  initialDelaySeconds: 60
+  timeoutSeconds: 5
+  periodSeconds: 10
+  successThreshold: 1
+  failureThreshold: 3
 {{- end }}

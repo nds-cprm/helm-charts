@@ -4,6 +4,24 @@
 
 replicaCount: 1
 
+global:
+  # Registry que substitui o de todas as imagens do chart (mirror, proxy cache,
+  # registry interno do OpenShift). Ex.: harbor.example.org/dockerhub
+  # docker.io/ndscprm/geonetwork -> <imageRegistry>/ndscprm/geonetwork
+  # Vale também para o busybox do helm test; não altera extraContainers.
+  imageRegistry: ""
+  # Segredos de pull usados por todos os pods do chart (inclusive o helm test),
+  # somados a imagePullSecrets. Use junto com imageRegistry para mirror privado.
+  imagePullSecrets: []
+  # - mirror-cred
+  openshift:
+    # Adapta o securityContext ao OpenShift/OKD, removendo runAsUser, runAsGroup,
+    # fsGroup e seLinuxOptions (a SCC restricted-v2 atribui esses valores).
+    #   auto: detecta pela API security.openshift.io/v1 (padrão)
+    #   force: sempre adapta (útil com "helm template" fora do cluster)
+    #   disabled: nunca adapta
+    adaptSecurityContext: auto
+
 image:
   repository: ndscprm/geonetwork
   pullPolicy: IfNotPresent
@@ -23,29 +41,146 @@ serviceAccount:
   # If not set and create is true, a name is generated using the fullname template
   name: ""
 
+# Monta o token da ServiceAccount no pod. O GeoNetwork não chama a API do
+# Kubernetes, então o padrão é false (menos superfície de ataque).
+automountServiceAccountToken: false
+
 podAnnotations: {}
 
-podSecurityContext: {}
-  # fsGroup: 15000
+# Labels extras dos pods (aceitam tpl). Os pods já recebem
+# app.kubernetes.io/name, instance, version e managed-by; chaves iguais a
+# essas são ignoradas.
+podLabels: {}
+#   example.org/team: geo
 
+# securityContext do pod. Combinado com os defaults da biblioteca common:
+#   runAsNonRoot: true
+#   seccompProfile: {type: RuntimeDefault}
+#   fsGroupChangePolicy: OnRootMismatch
+# Cada chave informada aqui substitui a do default. Não fixe runAsUser/fsGroup:
+# no OpenShift/OKD eles são removidos (ver global.openshift). A imagem roda
+# como 1000:0 e funciona com UID arbitrário e grupo 0.
+podSecurityContext: {}
+  # fsGroup: 0
+
+# securityContext do container. Defaults da biblioteca common:
+#   allowPrivilegeEscalation: false
+#   capabilities: {drop: [ALL]}
+# Para rodar com o filesystem da imagem somente leitura, veja o exemplo
+# "Filesystem somente leitura" no README.
 securityContext: {}
-  # capabilities:
-  #   drop:
-  #   - ALL
   # readOnlyRootFilesystem: true
-  # runAsNonRoot: true
-  # runAsUser: 15000
+
+# extra hosts for container's /etc/hosts
+extraHosts: []
+  # - ip: 127.0.0.1
+  #   hostnames:
+  #     - localhost.localdomain
+  #     - localhost
+
+# Variáveis de ambiente extras do container, no formato do Kubernetes
+# (aceita valueFrom de ConfigMap/Secret). Os valores passam por "tpl".
+extraEnv: []
+# - name: TZ
+#   value: America/Sao_Paulo
+# - name: JAVA_OPTS
+#   value: "-server -Djava.awt.headless=true -Xms1g -Xmx1g"
+
+# Carrega todas as chaves de ConfigMaps/Secrets como variáveis de ambiente.
+extraEnvFrom: []
+# - configMapRef:
+#     name: geonetwork-env
+# - secretRef:
+#     name: geonetwork-secrets
+#   prefix: SECRET_
+
+# Volumes extras do pod. Os valores passam por "tpl".
+# Mudanças em ConfigMaps/Secrets externos não reiniciam os pods: use
+# "kubectl rollout restart" ou altere uma anotação em podAnnotations.
+extraVolumes: []
+# - name: tmp            # necessário com readOnlyRootFilesystem: true (ver README)
+#   emptyDir: {}
+
+# Pontos de montagem extras no container, para os volumes de extraVolumes.
+extraVolumeMounts: []
+# - name: tmp
+#   mountPath: /tmp
+
+# Init containers extras (rodam antes do geonetwork, em ordem). Cada item recebe os
+# defaults de securityContext do container (allowPrivilegeEscalation: false,
+# capabilities.drop [ALL]), combinados com o securityContext do item.
+# Com restartPolicy: Always o item vira sidecar nativo (Kubernetes >= 1.29):
+# sobe antes do geonetwork e fica rodando.
+# Imagens com USER root (ex.: busybox) precisam de runAsUser no item em
+# Kubernetes puro; no OpenShift ele é removido e a SCC atribui o UID.
+extraInitContainers: []
+# - name: prepare
+#   image: docker.io/library/busybox:1.38
+#   command: ["sh", "-c", "ls /srv/geonetwork/data"]
+#   securityContext:
+#     runAsUser: 65534
+#   volumeMounts:
+#     - name: geonetwork-data
+#       mountPath: /srv/geonetwork/data
+
+# Containers extras no pod (sidecars clássicos, sobem junto com o geonetwork).
+# Mesmas regras de securityContext dos init containers.
+extraContainers: []
+# - name: log-shipper
+#   image: docker.io/fluent/fluent-bit:4.0.3
+
+# Probes do container. Padrão: liveness com GET /geonetwork na porta http
+# (initialDelaySeconds 60, timeoutSeconds 5, periodSeconds 10).
+# Os campos informados substituem os do padrão, chave a chave; httpGet também
+# (só httpGet.path troca o caminho e mantém a porta). Outro handler (tcpSocket,
+# exec ou grpc) substitui o padrão inteiro. enabled: false desliga a probe.
+livenessProbe: {}
+#   initialDelaySeconds: 120
+# Sem padrão: só é criada se tiver um handler. A imagem traz o script
+# "healthcheck", que só responde OK quando o catálogo subiu e o banco responde.
+readinessProbe: {}
+#   exec:
+#     command: [healthcheck]
+#   periodSeconds: 15
+#   timeoutSeconds: 10
+startupProbe: {}
+#   httpGet:
+#     path: /geonetwork
+#     port: http
+#   failureThreshold: 30
+#   periodSeconds: 10
+
+# Porta em que o Tomcat escuta dentro do container (porta nomeada "http").
+containerPort: 8080
 
 service:
   type: ClusterIP
+  # Porta exposta pelo Service; o tráfego vai para a porta "http" do container
+  # (containerPort).
   port: 8080
+  # Opções (omitidas quando não se aplicam ao tipo):
+  # sessionAffinity: ClientIP
+  # sessionAffinityConfig:
+  #   clientIP:
+  #     timeoutSeconds: 10800
+  # externalTrafficPolicy: Local     # NodePort/LoadBalancer; preserva o IP do cliente
+  # loadBalancerClass: ""            # só LoadBalancer
+  # loadBalancerSourceRanges: []     # só LoadBalancer: CIDRs liberados
+  # allocateLoadBalancerNodePorts: true
+  # internalTrafficPolicy: Cluster
+  # clusterIP: ""
+  # ipFamilyPolicy: SingleStack
+  # ipFamilies: [IPv4]
 
 ingress:
   enabled: false
+  # IngressClass do controlador (ex.: nginx, ou openshift-default no OpenShift).
+  # Vazio: usa a classe padrão do cluster.
   className: ""
   annotations: {}
-    # kubernetes.io/ingress.class: nginx
-    # kubernetes.io/tls-acme: "true"
+    # cert-manager.io/cluster-issuer: letsencrypt
+  # Troque pelo host real. chart-example.local é só um exemplo.
+  # A aplicação responde em /geonetwork.
   hosts:
     - host: chart-example.local
       paths:
@@ -56,38 +191,49 @@ ingress:
   #    hosts:
   #      - chart-example.local
 
-pvc:
+# Diretórios de dados (GEONETWORK_DATA_DIR) e do índice Lucene
+# (GEONETWORK_LUCENE_DIR). Com enabled: false, o diretório é um emptyDir
+# (perdido quando o pod é recriado). existingClaim só vale com enabled: true.
+# storageClass: "" usa a classe padrão do cluster; "-" gera storageClassName: ""
+# (só liga a PVs pré-criados, o comportamento de className: "" na 0.2.x).
+# O nome dos PVCs (<fullname>-data e <fullname>-index) é o mesmo da 0.2.x.
+persistence:
   data:
     enabled: false
+    mountPath: /srv/geonetwork/data
+    existingClaim: ""
+    storageClass: ""
+    accessModes:
+      - ReadWriteOnce
+    size: 200Mi
+    volumeName: ""
+    annotations: {}
+    labels: {}
+    # Mantém o PVC no "helm uninstall" (e ao trocar para existingClaim).
     keep: true
-    storage: 
-      className: ""
-      size: 200Mi
-      mountPath: /srv/geonetwork/data
-      accessModes:
-        - ReadWriteOnce
+    emptyDir: {}
   index:
     enabled: false
+    mountPath: /srv/geonetwork/index
+    existingClaim: ""
+    storageClass: ""
+    accessModes:
+      - ReadWriteOnce
+    size: 100Mi
+    volumeName: ""
+    annotations: {}
+    labels: {}
     keep: true
-    storage: 
-      className: ""
-      size: 100Mi
-      mountPath: /srv/geonetwork/index
-      accessModes:
-        - ReadWriteOnce
-        - ReadOnlyMany
+    emptyDir: {}
 
 resources: {}
-  # We usually recommend not to specify default resources and to leave this as a conscious
-  # choice for the user. This also increases chances charts run on environments with little
-  # resources, such as Minikube. If you do want to specify resources, uncomment the following
-  # lines, adjust them as necessary, and remove the curly braces after 'resources:'.
+  # A imagem usa JAVA_OPTS com -Xms2048m -Xmx2048m: reserve pelo menos 2.5Gi
+  # de memória, ou reduza o heap com extraEnv (JAVA_OPTS).
   # limits:
-  #   cpu: 100m
-  #   memory: 128Mi
+  #   memory: 3Gi
   # requests:
-  #   cpu: 100m
-  #   memory: 128Mi
+  #   cpu: 500m
+  #   memory: 2560Mi
 
 autoscaling:
   enabled: false
@@ -96,11 +242,15 @@ autoscaling:
   targetCPUUtilizationPercentage: 80
   # targetMemoryUtilizationPercentage: 80
 
-extraHosts: # []
-  - ip: 127.0.0.1
-    hostnames:
-      - localhost.localdomain
-      - localhost
+# PodDisruptionBudget: limita quantos pods podem ser removidos ao mesmo tempo
+# em operações voluntárias (drain de nós, upgrade do cluster).
+# Informe só um de minAvailable ou maxUnavailable (número ou porcentagem).
+# Sem nenhum dos dois: maxUnavailable: 1.
+pdb:
+  enabled: false
+  minAvailable: ""
+  maxUnavailable: ""
+  # unhealthyPodEvictionPolicy: AlwaysAllow
 
 nodeSelector: {}
 
@@ -108,11 +258,20 @@ tolerations: []
 
 affinity: {}
 
+# Banco de dados. Com enabled: false, o GeoNetwork usa o H2 embutido, gravado no
+# diretório de dados.
 database:
   enabled: false
-  type: "" # postgres or postgis
+  type: postgres  # postgres ou postgis
   host: ""
-  port: ""
+  port: "5432"
   name: ""
   username: ""
+  # Senha, gravada no Secret <fullname>-db criado pelo chart. Em GitOps, prefira
+  # existingSecret (Sealed Secrets, External Secrets etc.).
   password: ""
+  # Secret já existente com a senha (aceita tpl); o chart não cria nenhum.
+  existingSecret: ""
+  # Chave da senha no Secret existente, se não for "password".
+  existingSecretKeys: {}
+  #   password: db-password

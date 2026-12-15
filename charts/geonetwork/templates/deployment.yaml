@@ -1,94 +1,92 @@
+{{- $db := .Values.database }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: {{ include "geonetwork.fullname" . }}
+  name: {{ include "common.names.fullname" . }}
   labels:
-    {{- include "geonetwork.labels" . | nindent 4 }}
+    {{- include "common.labels.standard" . | nindent 4 }}
 spec:
   {{- if not .Values.autoscaling.enabled }}
   replicas: {{ .Values.replicaCount }}
   {{- end }}
   selector:
     matchLabels:
-      {{- include "geonetwork.selectorLabels" . | nindent 6 }}
+      {{- include "common.labels.matchLabels" . | nindent 6 }}
   template:
     metadata:
-      {{- with .Values.podAnnotations }}
       annotations:
-        {{- toYaml . | nindent 8 }}
-      {{- end }}
+        {{- include "common.annotations.checksum" (dict "context" $ "files" (list "configmap.yaml" "secret.yaml")) | nindent 8 }}
+        {{- with .Values.podAnnotations }}
+        {{- include "common.tplvalues.render" (dict "value" . "context" $) | nindent 8 }}
+        {{- end }}
       labels:
-        {{- include "geonetwork.selectorLabels" . | nindent 8 }}
+        {{- include "common.labels.pod" . | nindent 8 }}
     spec:
-      {{- with .Values.imagePullSecrets }}
-      imagePullSecrets:
-        {{- toYaml . | nindent 8 }}
+      {{- with (include "common.pod.imagePullSecrets" .) }}
+      {{- . | nindent 6 }}
       {{- end }}
-      serviceAccountName: {{ include "geonetwork.serviceAccountName" . }}
+      serviceAccountName: {{ include "common.names.serviceAccountName" . }}
+      {{ include "common.pod.automountServiceAccountToken" . }}
       securityContext:
-        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+        {{- include "common.securityContext.pod" . | nindent 8 }}
       volumes:
-        {{- if .Values.pvc.data.enabled }}
-        - name: geonetwork-data
-          persistentVolumeClaim:
-            claimName: {{ include "geonetwork.fullname" . }}-data
+        {{- include "common.pvc.volume" (dict "context" $ "name" "geonetwork-data" "nameSuffix" "data" "persistence" .Values.persistence.data) | nindent 8 }}
+        {{- include "common.pvc.volume" (dict "context" $ "name" "geonetwork-index" "nameSuffix" "index" "persistence" .Values.persistence.index) | nindent 8 }}
+        {{- with (include "common.pod.extraVolumes" .) }}
+        {{- . | nindent 8 }}
         {{- end }}
-        {{- if .Values.pvc.index.enabled }}
-        - name: geonetwork-index
-          persistentVolumeClaim:
-            claimName: {{ include "geonetwork.fullname" . }}-index
-        {{- end }}
-      {{- with .Values.extraHosts }}
-      hostAliases:
-        {{- toYaml . | nindent 8 }}
+      {{- with (include "common.pod.hostAliases" .) }}
+      {{- . | nindent 6 }}
+      {{- end }}
+      {{- with (include "common.pod.extraInitContainers" .) }}
+      initContainers:
+        {{- . | nindent 8 }}
       {{- end }}
       containers:
         - name: {{ .Chart.Name }}
           securityContext:
-            {{- toYaml .Values.securityContext | nindent 12 }}
-          image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
+            {{- include "common.securityContext.container" . | nindent 12 }}
+          image: {{ include "common.images.image" . | quote }}
           imagePullPolicy: {{ .Values.image.pullPolicy }}
-          ports:
-            - name: tcp-{{ .Values.service.port }}
-              containerPort: {{ .Values.service.port }}
-              protocol: TCP
+          {{- $env := include "common.container.extraEnv" . }}
+          {{- if or $db.enabled $env }}
+          env:
+            {{- if $db.enabled }}
+            {{- include "common.secrets.envVar" (dict
+                  "name" "GEONETWORK_DB_PASSWORD"
+                  "secretName" (include "common.secrets.name" (dict "context" $ "nameSuffix" "db" "existingSecret" $db.existingSecret))
+                  "key" (include "common.secrets.key" (dict "key" "password" "existingSecret" $db.existingSecret "existingSecretKeys" $db.existingSecretKeys))) | nindent 12 }}
+            {{- end }}
+            {{- with $env }}
+            {{- . | nindent 12 }}
+            {{- end }}
+          {{- end }}
           envFrom:
-            {{- if .Values.database.enabled }}
-            - secretRef:
-                name: {{ include "geonetwork.fullname" . }}-db
-            {{- end }}
             - configMapRef:
-                name: {{ include "geonetwork.fullname" . }}-config                       
+                name: {{ include "common.names.fullname" . }}-config
+            {{- with (include "common.container.extraEnvFrom" .) }}
+            {{- . | nindent 12 }}
+            {{- end }}
+          ports:
+            - name: http
+              containerPort: {{ .Values.containerPort }}
+              protocol: TCP
           volumeMounts:
-            {{- if .Values.pvc.data.enabled }}
-            - mountPath: {{ .Values.pvc.data.storage.mountPath }}
-              name: geonetwork-data
+            - name: geonetwork-data
+              mountPath: {{ .Values.persistence.data.mountPath }}
+            - name: geonetwork-index
+              mountPath: {{ .Values.persistence.index.mountPath }}
+            {{- with (include "common.container.extraVolumeMounts" .) }}
+            {{- . | nindent 12 }}
             {{- end }}
-            {{- if .Values.pvc.index.enabled }}
-            - mountPath: {{ .Values.pvc.index.storage.mountPath }}
-              name: geonetwork-index
-            {{- end }}
-          livenessProbe:
-            httpGet:
-              path: /geonetwork
-              port: tcp-{{ .Values.service.port }}
-            initialDelaySeconds: 60
-            timeoutSeconds: 5
-            periodSeconds: 10
-            successThreshold: 1
-            failureThreshold: 3
-            
+          {{- with (include "common.container.probes" (dict "context" $ "defaults" (include "geonetwork.probes.defaults" .))) }}
+          {{- . | nindent 10 }}
+          {{- end }}
           resources:
             {{- toYaml .Values.resources | nindent 12 }}
-      {{- with .Values.nodeSelector }}
-      nodeSelector:
-        {{- toYaml . | nindent 8 }}
-      {{- end }}
-      {{- with .Values.affinity }}
-      affinity:
-        {{- toYaml . | nindent 8 }}
-      {{- end }}
-      {{- with .Values.tolerations }}
-      tolerations:
-        {{- toYaml . | nindent 8 }}
+        {{- with (include "common.pod.extraContainers" .) }}
+        {{- . | nindent 8 }}
+        {{- end }}
+      {{- with (include "common.pod.scheduling" .) }}
+      {{- . | nindent 6 }}
       {{- end }}

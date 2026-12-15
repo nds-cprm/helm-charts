@@ -1,14 +1,20 @@
 apiVersion: v1
 kind: ConfigMap
 metadata:
-  name: {{ include "geonetwork.fullname" . }}-config
+  name: {{ include "common.names.fullname" . }}-config
   labels:
-    {{- include "geonetwork.labels" . | nindent 4 }}
+    {{- include "common.labels.standard" . | nindent 4 }}
 data:
-  {{- if .Values.pvc.data.enabled }}
-  GEONETWORK_DATA_DIR: {{ .Values.pvc.data.storage.mountPath }}
+  GEONETWORK_DATA_DIR: {{ .Values.persistence.data.mountPath | quote }}
+  GEONETWORK_LUCENE_DIR: {{ .Values.persistence.index.mountPath | quote }}
+  {{- with .Values.database }}
+  {{- if .enabled }}
+  GEONETWORK_DB_TYPE: {{ .type | quote }}
+  GEONETWORK_DB_HOST: {{ .host | quote }}
+  GEONETWORK_DB_PORT: {{ .port | quote }}
+  GEONETWORK_DB_DATABASE: {{ .name | quote }}
+  GEONETWORK_DB_USERNAME: {{ .username | quote }}
+  {{- else }}
+  GEONETWORK_DB_TYPE: "h2"
   {{- end }}
-  {{- if .Values.pvc.index.enabled }}
-  GEONETWORK_LUCENE_DIR: {{ .Values.pvc.index.storage.mountPath }}
   {{- end }}
-  GEONETWORK_DB_TYPE: {{ if .Values.database.enabled }}{{ .Values.database.type }}{{ else }}h2{{ end }}

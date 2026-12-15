@@ -1,0 +1,288 @@
+# Chart Helm do GeoNetwork
+
+Este chart implanta o [GeoNetwork](https://geonetwork-opensource.org/) 3.10 no Kubernetes com a imagem [`ndscprm/geonetwork`](https://github.com/nds-cprm/geonetwork-oci) (Tomcat 8.5, porta 8080). O catálogo responde em `/geonetwork`.
+
+## Pré-requisitos
+
+* Helm 3.
+* Kubernetes 1.23 ou mais recente. Testado no minikube (namespace com Pod Security `restricted`) e preparado para o OpenShift/OKD (SCC `restricted-v2`).
+* `kubectl` (ou `oc`, no OpenShift) configurado para o cluster.
+* Memória: a imagem usa `JAVA_OPTS` com `-Xms2048m -Xmx2048m`. Reserve pelo menos 2,5 GiB para o pod (`resources`) ou reduza o heap com `extraEnv` (ver [Memória](#memória)).
+* Opcional: um PostgreSQL (ou PostGIS) externo. Sem ele, o GeoNetwork usa o H2 embutido.
+
+O container roda como não-root (`runAsNonRoot`, sem escalação de privilégio, sem capabilities, seccomp `RuntimeDefault`). A imagem roda como `1000:0` e funciona com o UID aleatório que o OpenShift atribui, sempre com o grupo 0. No OpenShift/OKD, `runAsUser`, `runAsGroup`, `fsGroup` e `seLinuxOptions` são removidos automaticamente (ver `global.openshift.adaptSecurityContext`).
+
+## Instalação
+
+```bash
+helm repo add <nome-do-repositorio> https://nds-cprm.github.io/helm-charts/
+helm repo update
+helm install my-geonetwork <nome-do-repositorio>/geonetwork
+```
+
+A partir de uma cópia deste repositório:
+
+```bash
+helm dependency build charts/geonetwork
+helm install my-geonetwork charts/geonetwork
+```
+
+Para mudar a configuração, passe um arquivo de values com `-f` (vale também no `helm upgrade`):
+
+```bash
+helm upgrade --install my-geonetwork <nome-do-repositorio>/geonetwork -f my-values.yaml
+```
+
+Para testar a instalação (um pod consulta `/geonetwork/srv/eng/info?type=site` pelo Service, o mesmo endpoint do script `healthcheck` da imagem):
+
+```bash
+helm test my-geonetwork
+```
+
+Para desinstalar:
+
+```bash
+helm uninstall my-geonetwork
+```
+
+Os PVCs criados pelo chart têm `keep: true` por padrão e continuam no namespace depois do `helm uninstall`. Apague-os com `kubectl delete pvc` se não precisar mais dos dados.
+
+## Configuração
+
+Os parâmetros estão agrupados por assunto. A coluna "Exemplo" usa a forma compacta do YAML (`{chave: valor}` para mapas e `[...]` para listas), que pode ser escrita assim no arquivo de values ou expandida em várias linhas. Nas linhas que agrupam vários parâmetros, o exemplo mostra o nome do parâmetro usado. O `values.yaml` traz outros exemplos comentados.
+
+### Globais
+
+Valem para todas as imagens e todos os pods do chart, inclusive o do `helm test`.
+
+| Parâmetro | Descrição | Padrão | Exemplo |
+| :-- | :-- | :-- | :-- |
+| `global.openshift.adaptSecurityContext` | `auto`, `force` ou `disabled`. Em OpenShift/OKD, remove `runAsUser`, `runAsGroup`, `fsGroup` e `seLinuxOptions`, que a SCC atribui. | `auto` | `force` |
+| `global.imageRegistry` | Substitui o registry de todas as imagens do chart, inclusive o busybox do `helm test` (mirror, proxy cache, registry interno). Não altera `extraContainers`/`extraInitContainers`. | `""` | `harbor.example.org/dockerhub` |
+| `global.imagePullSecrets` | Segredos de pull somados a `imagePullSecrets` (sem repetir), em todos os pods do chart, inclusive o do `helm test`. Nomes ou objetos `{name}`. | `[]` | `[mirror-cred]` |
+
+### Imagem e nomes
+
+| Parâmetro | Descrição | Padrão | Exemplo |
+| :-- | :-- | :-- | :-- |
+| `image.repository` | O repositório da imagem do GeoNetwork. | `ndscprm/geonetwork` | `harbor.example.org/ndscprm/geonetwork` |
+| `image.pullPolicy` | A política de pull da imagem (`IfNotPresent`, `Always`, `Never`). | `IfNotPresent` | `Always` |
+| `image.tag` | Tag da imagem (em branco usa o `appVersion` do chart). | `""` | `"3.10.2"` |
+| `imagePullSecrets` | Lista de segredos para pull de imagens de um registro privado. | `[]` | `[{name: registry-cred}]` |
+| `nameOverride` | Nome para sobrescrever o nome padrão do chart. | `""` | `catalogo` |
+| `fullnameOverride` | Nome completo para sobrescrever o nome gerado para os recursos. | `""` | `geonetwork-principal` |
+
+### Pod e container
+
+| Parâmetro | Descrição | Padrão | Exemplo |
+| :-- | :-- | :-- | :-- |
+| `replicaCount` | Número de réplicas. Com o H2 embutido ou PVCs `ReadWriteOnce`, use 1. | `1` | `2` |
+| `containerPort` | Porta em que o Tomcat escuta no container (porta nomeada `http`). | `8080` | `8080` |
+| `resources` | Requisições e limites de recursos do container. | `{}` | `{requests: {cpu: 500m, memory: 2560Mi}, limits: {memory: 3Gi}}` |
+| `podAnnotations` | Anotações dos pods (aceitam `tpl`). | `{}` | `{example.org/release: "{{ .Release.Name }}"}` |
+| `podLabels` | Labels extras dos pods (aceitam `tpl`). Os pods já recebem `app.kubernetes.io/name`, `instance`, `version` e `managed-by`; chaves iguais a essas são ignoradas, para o Deployment continuar achando os pods. | `{}` | `{team: geo}` |
+| `livenessProbe` | Probe de liveness. Padrão: `httpGet` em `/geonetwork` na porta `http`, `initialDelaySeconds: 60`, `timeoutSeconds: 5`, `periodSeconds: 10`. Os campos informados substituem os do padrão; `httpGet` é combinado com o padrão (só `httpGet.path` mantém a porta); outro handler (`tcpSocket`, `exec`, `grpc`) substitui o padrão inteiro; `enabled: false` desliga. | `{}` | `{initialDelaySeconds: 120}` |
+| `readinessProbe`, `startupProbe` | Sem padrão: só são criadas se tiverem um handler. O script `healthcheck` da imagem só responde OK quando o catálogo subiu e o banco responde. | `{}` | `readinessProbe: {exec: {command: [healthcheck]}, timeoutSeconds: 10}` |
+
+### Segurança e ServiceAccount
+
+| Parâmetro | Descrição | Padrão | Exemplo |
+| :-- | :-- | :-- | :-- |
+| `podSecurityContext` | securityContext do pod. Combinado com os defaults `runAsNonRoot: true`, `seccompProfile: RuntimeDefault` e `fsGroupChangePolicy: OnRootMismatch`. | `{}` | `{fsGroup: 0}` |
+| `securityContext` | securityContext do container. Combinado com os defaults `allowPrivilegeEscalation: false` e `capabilities.drop: [ALL]`. Para o filesystem somente leitura, ver [o exemplo](#filesystem-somente-leitura). | `{}` | `{readOnlyRootFilesystem: true}` |
+| `serviceAccount.create` | Indica se uma ServiceAccount deve ser criada. | `true` | `false` |
+| `serviceAccount.name` | Nome da ServiceAccount a ser usada (se não criada automaticamente). | `""` | `geonetwork` |
+| `serviceAccount.annotations` | Anotações da ServiceAccount. | `{}` | `{example.org/role: catalog}` |
+| `automountServiceAccountToken` | Monta o token da ServiceAccount no pod. O GeoNetwork não chama a API do Kubernetes. | `false` | `true` |
+
+### Service
+
+Opções sem valor padrão (—) só aparecem no manifesto quando informadas, e só nos tipos de Service que as aceitam.
+
+| Parâmetro | Descrição | Padrão | Exemplo |
+| :-- | :-- | :-- | :-- |
+| `service.type` | Tipo do serviço Kubernetes para expor o GeoNetwork (`ClusterIP`, `LoadBalancer`, `NodePort`). | `ClusterIP` | `LoadBalancer` |
+| `service.port` | Porta exposta pelo Service. Encaminha para a porta `http` do container (`containerPort`), então pode ser `80`. | `8080` | `80` |
+| `service.sessionAffinity`, `service.sessionAffinityConfig` | Afinidade de sessão (`ClientIP`). | — | `sessionAffinity: ClientIP` |
+| `service.externalTrafficPolicy` | `Cluster` ou `Local` (preserva o IP do cliente). Só em `NodePort`/`LoadBalancer`. | — | `Local` |
+| `service.loadBalancerClass`, `service.loadBalancerSourceRanges`, `service.allocateLoadBalancerNodePorts`, `service.loadBalancerIP` | Opções de `LoadBalancer` (omitidas nos outros tipos). | — | `loadBalancerSourceRanges: [10.0.0.0/8]` |
+| `service.clusterIP`, `service.internalTrafficPolicy`, `service.ipFamilyPolicy`, `service.ipFamilies` | Opções gerais do Service. | — | `ipFamilyPolicy: PreferDualStack` |
+
+### Ingress
+
+| Parâmetro | Descrição | Padrão | Exemplo |
+| :-- | :-- | :-- | :-- |
+| `ingress.enabled` | Cria um Ingress. | `false` | `true` |
+| `ingress.className` | Classe do Ingress (`openshift-default` no OpenShift). | `""` | `nginx` |
+| `ingress.annotations` | Anotações do Ingress. | `{}` | `{nginx.ingress.kubernetes.io/proxy-body-size: 50m}` |
+| `ingress.hosts` | Hosts e caminhos. O catálogo responde em `/geonetwork`. | `[{host: chart-example.local, paths: [{path: /, pathType: ImplementationSpecific}]}]` | `[{host: catalogo.example.org, paths: [{path: /geonetwork, pathType: Prefix}]}]` |
+| `ingress.tls` | Configurações de TLS. | `[]` | `[{secretName: catalogo-tls, hosts: [catalogo.example.org]}]` |
+
+### Persistência
+
+Dois volumes, com o mesmo contrato de values (`persistence.data` e `persistence.index`):
+
+| Parâmetro | Descrição | Padrão | Exemplo |
+| :-- | :-- | :-- | :-- |
+| `persistence.<v>.enabled` | Cria um PVC (`<fullname>-data` ou `<fullname>-index`). Desabilitado, o diretório é um `emptyDir`, perdido quando o pod é recriado. | `false` | `true` |
+| `persistence.<v>.mountPath` | Diretório no container. Vira `GEONETWORK_DATA_DIR` (data) ou `GEONETWORK_LUCENE_DIR` (index). | `/srv/geonetwork/data`, `/srv/geonetwork/index` | `/dados/geonetwork` |
+| `persistence.<v>.existingClaim` | PVC já existente (aceita `tpl`). Só vale com `enabled: true`; o chart não cria PVC. | `""` | `geonetwork-dados` |
+| `persistence.<v>.storageClass` | `""` usa a classe padrão do cluster; `"-"` gera `storageClassName: ""` (só liga a PVs pré-criados). | `""` | `"-"` |
+| `persistence.<v>.accessModes` | Modos de acesso. | `[ReadWriteOnce]` | `[ReadWriteMany]` |
+| `persistence.<v>.size` | Tamanho do PVC. | `200Mi`, `100Mi` | `5Gi` |
+| `persistence.<v>.volumeName` | Liga o PVC a um PV específico. | `""` | `geonetwork-data-pv` |
+| `persistence.<v>.annotations`, `persistence.<v>.labels` | Anotações e labels do PVC (aceitam `tpl`). | `{}` | `annotations: {example.org/backup: "true"}` |
+| `persistence.<v>.keep` | Mantém o PVC no `helm uninstall` (`helm.sh/resource-policy: keep`). | `true` | `false` |
+| `persistence.<v>.emptyDir` | Opções do `emptyDir` quando desabilitado. | `{}` | `{sizeLimit: 1Gi}` |
+
+Com UID arbitrário (OpenShift), o volume precisa ser gravável pelo grupo 0. A imagem grava com `umask 0007` e grupo 0, então os arquivos continuam acessíveis quando o UID muda.
+
+### Banco de dados
+
+Sem `database.enabled`, o GeoNetwork usa o H2 embutido, gravado no diretório de dados. Com um PostgreSQL ou PostGIS externo, a senha fica num Secret: o `<fullname>-db`, criado pelo chart a partir de `database.password`, ou um Secret já existente (`database.existingSecret`). Os outros campos vão para o ConfigMap `<fullname>-config`. Mudanças no ConfigMap ou no Secret criado pelo chart reiniciam os pods; mudanças num `existingSecret`, não.
+
+| Parâmetro | Descrição | Padrão | Exemplo |
+| :-- | :-- | :-- | :-- |
+| `database.enabled` | Usa um banco externo. | `false` | `true` |
+| `database.type` | `postgres` ou `postgis`. | `postgres` | `postgis` |
+| `database.host`, `database.port`, `database.name`, `database.username` | Conexão. `name` é obrigatório. | `""`, `"5432"`, `""`, `""` | `host: postgres.banco.svc` |
+| `database.password` | Senha (Secret criado pelo chart). Obrigatória sem `existingSecret`. | `""` | `troque-me` |
+| `database.existingSecret` | Secret já existente com a senha (aceita `tpl`). O chart não cria Secret. | `""` | `geonetwork-db` |
+| `database.existingSecretKeys.password` | Chave da senha no Secret existente. | `password` | `db-password` |
+
+```yaml
+database:
+  enabled: true
+  type: postgis
+  host: postgres.banco.svc
+  name: geonetwork
+  username: geonetwork
+  existingSecret: geonetwork-db
+  existingSecretKeys:
+    password: db-password
+```
+
+### Escala e disponibilidade
+
+| Parâmetro | Descrição | Padrão | Exemplo |
+| :-- | :-- | :-- | :-- |
+| `autoscaling.enabled` | Habilita o HorizontalPodAutoscaler. Exige banco externo e volumes compartilhados (`ReadWriteMany`). | `false` | `true` |
+| `autoscaling.minReplicas` | Número mínimo de réplicas. | `1` | `2` |
+| `autoscaling.maxReplicas` | Número máximo de réplicas. | `3` | `5` |
+| `autoscaling.targetCPUUtilizationPercentage` | Percentual alvo de CPU. | `80` | `70` |
+| `autoscaling.targetMemoryUtilizationPercentage` | Percentual alvo de memória (opcional). | — | `80` |
+| `pdb.enabled` | Cria um PodDisruptionBudget. | `false` | `true` |
+| `pdb.minAvailable` / `pdb.maxUnavailable` | Informe só um (número ou porcentagem). Sem nenhum, usa `maxUnavailable: 1`. `minAvailable` >= `replicaCount` é recusado, porque bloquearia o drain de nós. | `""` | `maxUnavailable: 1` |
+| `pdb.unhealthyPodEvictionPolicy` | `IfHealthyBudget` ou `AlwaysAllow`. | — | `AlwaysAllow` |
+
+### Agendamento
+
+| Parâmetro | Descrição | Padrão | Exemplo |
+| :-- | :-- | :-- | :-- |
+| `nodeSelector` | Seletor de nós para restringir em quais nós os pods podem ser agendados. | `{}` | `{kubernetes.io/os: linux}` |
+| `tolerations` | Tolerâncias para permitir que os pods sejam agendados em nós com taints específicos. | `[]` | `[{key: dedicated, operator: Exists}]` |
+| `affinity` | Regras de afinidade e anti-afinidade para controlar o agendamento de pods. | `{}` | `{nodeAffinity: {requiredDuringSchedulingIgnoredDuringExecution: …}}` |
+
+### Extras do pod
+
+Todos aceitam templates, por exemplo `name: "{{ .Release.Name }}-secrets"`.
+
+| Parâmetro | Descrição | Padrão | Exemplo |
+| :-- | :-- | :-- | :-- |
+| `extraHosts` | Entradas extras no `/etc/hosts` do pod (`hostAliases`). | `[]` | `[{ip: 10.0.0.5, hostnames: [db.local]}]` |
+| `extraEnv` | Variáveis de ambiente extras (lista de EnvVar; aceita `valueFrom` com `configMapKeyRef`/`secretKeyRef`). | `[]` | `[{name: TZ, value: America/Sao_Paulo}]` |
+| `extraEnvFrom` | Carrega todas as chaves de ConfigMaps/Secrets como variáveis (`configMapRef`/`secretRef`, `prefix` opcional). | `[]` | `[{configMapRef: {name: geonetwork-env}}]` |
+| `extraVolumes` | Volumes extras do pod. | `[]` | `[{name: tmp, emptyDir: {}}]` |
+| `extraVolumeMounts` | Pontos de montagem extras no container, para os volumes de `extraVolumes`. | `[]` | `[{name: tmp, mountPath: /tmp}]` |
+| `extraInitContainers` | Init containers extras. Cada item recebe os defaults de securityContext do container. Com `restartPolicy: Always`, vira sidecar nativo (Kubernetes ≥ 1.29). | `[]` | `[{name: init, image: docker.io/library/busybox:1.38, command: [true]}]` |
+| `extraContainers` | Containers extras no pod (sidecars), com os mesmos defaults de securityContext. Imagens com USER root precisam de `securityContext.runAsUser` no item em Kubernetes puro. | `[]` | `[{name: log-shipper, image: docker.io/fluent/fluent-bit:4.0.3}]` |
+
+### Memória
+
+A imagem define `JAVA_OPTS="-server -Djava.awt.headless=true -Xms2048m -Xmx2048m -XX:NewRatio=2 -XX:SurvivorRatio=10"`. Com um limite de memória menor que o heap mais a memória fora dele, o container é encerrado (OOMKilled). Ajuste os dois juntos:
+
+```yaml
+extraEnv:
+  - name: JAVA_OPTS
+    value: "-server -Djava.awt.headless=true -Xms512m -Xmx1g"
+resources:
+  requests:
+    memory: 1536Mi
+  limits:
+    memory: 2Gi
+```
+
+### Filesystem somente leitura
+
+O GeoNetwork pode rodar com o filesystem da imagem somente leitura. Além dos diretórios de dados e do índice (já montados pelo chart), a imagem grava em:
+
+| Caminho | Conteúdo |
+| :------ | :------- |
+| `/tmp` | `passwd`/`group` do nss_wrapper (UID arbitrário), `hsperfdata` da JVM e `geonetwork.log` |
+| `/usr/local/tomcat/temp` | caches do GeoNetwork (ehcache) e do GeoTools |
+| `/usr/local/tomcat/work` | JSPs compiladas pelo Tomcat |
+
+Monte um `emptyDir` em cada um:
+
+```yaml
+# readonly-values.yaml
+securityContext:
+  readOnlyRootFilesystem: true
+extraVolumes:
+  - name: tmp
+    emptyDir: {}
+  - name: tomcat-temp
+    emptyDir: {}
+  - name: tomcat-work
+    emptyDir: {}
+extraVolumeMounts:
+  - name: tmp
+    mountPath: /tmp
+  - name: tomcat-temp
+    mountPath: /usr/local/tomcat/temp
+  - name: tomcat-work
+    mountPath: /usr/local/tomcat/work
+```
+
+```bash
+helm install my-geonetwork <nome-do-repositorio>/geonetwork -f readonly-values.yaml
+```
+
+O Helm substitui listas inteiras: se outro arquivo de values também definir `extraVolumes` ou `extraVolumeMounts` (por exemplo, o `JAVA_OPTS` acima usa `extraEnv`, que não conflita), ele precisa repetir os três itens.
+
+## Atualização a partir da 0.2.x
+
+A 1.0.0 passou a usar a biblioteca `common` e tem mudanças incompatíveis:
+
+* **Persistência:** `pvc.data` e `pvc.index` viraram `persistence.data` e `persistence.index`. `storage.className` virou `storageClass`, `storage.size` virou `size`, `storage.accessModes` virou `accessModes` e `storage.mountPath` virou `mountPath`. O nome dos PVCs não mudou. Na 0.2.x, `className: ""` gerava `storageClassName: ""`; na 1.0.0, `storageClass: ""` usa a classe padrão do cluster. **Para um release existente, use `storageClass: "-"`**: o campo é imutável, e sem isso o `helm upgrade` falha.
+* **Diretórios sempre montados:** com `enabled: false`, os diretórios de dados e do índice agora são `emptyDir`, e `GEONETWORK_DATA_DIR`/`GEONETWORK_LUCENE_DIR` são sempre definidos.
+* **Banco:** o Secret `<fullname>-db` guarda só a senha (chave `password`); host, porta, banco e usuário foram para o ConfigMap. Novos values `database.existingSecret` e `database.existingSecretKeys`.
+* **Porta:** a porta do container e do Service se chama `http` (antes `tcp-<porta>`), e o Service encaminha pelo nome. Novo value `containerPort`.
+* **securityContext não-root** por padrão e `automountServiceAccountToken: false`.
+
+Exemplo de values da 0.2.x convertido:
+
+```yaml
+# 0.2.x
+pvc:
+  data:
+    enabled: true
+    volumeName: geonetwork-data
+    storage: {className: "", size: 5Gi, accessModes: [ReadWriteOnce]}
+# 1.0.0
+persistence:
+  data:
+    enabled: true
+    volumeName: geonetwork-data
+    storageClass: "-"
+    size: 5Gi
+    accessModes: [ReadWriteOnce]
+```
+
+## Acesso
+
+Dentro do cluster, o GeoNetwork responde no Service `<release>-geonetwork`, na porta de `service.port` (padrão `8080`), em `/geonetwork`. Com o Ingress habilitado, use os hosts de `ingress.hosts`. As instruções exatas aparecem no fim do `helm install` (e em `helm get notes <release>`). O primeiro início leva cerca de um minuto.
+
+## Contribuições
+
+Abra uma issue ou um pull request em <https://github.com/nds-cprm/helm-charts>.

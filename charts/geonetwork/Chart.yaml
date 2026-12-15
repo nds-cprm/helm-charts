@@ -1,9 +1,10 @@
 apiVersion: v2
 name: geonetwork
-version: 0.2.6
+version: 1.0.0
+kubeVersion: ">=1.23.0-0"
 description: |-
-  GeoNetwork is a catalog application to manage spatially referenced resources. 
-  It provides powerful metadata editing and search functions as well as an interactive web map viewer. 
+  GeoNetwork is a catalog application to manage spatially referenced resources.
+  It provides powerful metadata editing and search functions as well as an interactive web map viewer.
   It is currently used in numerous Spatial Data Infrastructure initiatives across the world
 type: application
 keywords:
@@ -19,5 +20,9 @@ sources:
 maintainers:
   - name: Carlos Eduardo Mota
     email: carlos.mota@sgb.gov.br
+dependencies:
+  - name: common
+    version: 1.0.0
+    repository: file://../common
 icon: "https://geonetwork-opensource.org/_static/chrome/geonetwork3-logo.png"
 appVersion: "3.10.2"
