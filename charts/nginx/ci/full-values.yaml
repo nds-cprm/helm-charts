@@ -1,4 +1,7 @@
 # Exercita todos os recursos opcionais do chart (usado pelo ct e pelo kubeconform no CI)
+# Root fs somente leitura, com o emptyDir de /tmp em extraVolumes (exemplo do README)
+securityContext:
+  readOnlyRootFilesystem: true
 imagePullSecrets:
   - name: registry-cred
 podAnnotations:
@@ -36,6 +39,9 @@ extraEnvFrom:
       name: "{{ .Release.Name }}-secrets"
     prefix: SECRET_
 extraVolumes:
+  - name: tmp
+    emptyDir:
+      sizeLimit: 64Mi
   - name: extra
     emptyDir: {}
   - name: certs
@@ -51,6 +57,8 @@ extraVolumes:
     configMap:
       name: nginx-default
 extraVolumeMounts:
+  - name: tmp
+    mountPath: /tmp
   - name: extra
     mountPath: /extra
   - name: certs

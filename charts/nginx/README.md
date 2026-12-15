@@ -56,7 +56,7 @@ A tabela abaixo lista os parâmetros configuráveis do chart Nginx e seus valore
 | `podAnnotations`              | Anotações a serem adicionadas aos pods do Nginx (aceitam `tpl`, ex.: `"{{ .Release.Name }}"`).                           | `{}`                   |
 | `podLabels`                   | Labels extras dos pods (aceitam `tpl`). Chaves iguais às de seleção (`app.kubernetes.io/name` e `instance`) são ignoradas, para o Deployment continuar achando os pods. | `{}` |
 | `podSecurityContext`          | securityContext do pod. Combinado com os defaults `runAsNonRoot: true`, `seccompProfile: RuntimeDefault` e `fsGroupChangePolicy: OnRootMismatch`. | `{}` |
-| `securityContext`             | securityContext do container. Combinado com os defaults `allowPrivilegeEscalation: false` e `capabilities.drop: [ALL]`. | `{}` |
+| `securityContext`             | securityContext do container. Combinado com os defaults `allowPrivilegeEscalation: false` e `capabilities.drop: [ALL]`. Para o filesystem somente leitura, ver [o exemplo](#filesystem-somente-leitura). | `{}` |
 | `global.openshift.adaptSecurityContext` | `auto`, `force` ou `disabled`. Em OpenShift/OKD, remove `runAsUser`, `runAsGroup`, `fsGroup` e `seLinuxOptions`, que a SCC atribui. | `auto` |
 | `global.imageRegistry` | Substitui o registry de todas as imagens do chart, inclusive o busybox do `helm test` (mirror, proxy cache, registry interno). Não altera `extraContainers`/`extraInitContainers`. | `""` |
 | `global.imagePullSecrets` | Segredos de pull somados a `imagePullSecrets` (sem repetir), em todos os pods do chart, inclusive o do `helm test`. Nomes ou objetos `{name}`. | `[]` |
@@ -89,7 +89,7 @@ A tabela abaixo lista os parâmetros configuráveis do chart Nginx e seus valore
 | `extraEnv`                    | Variáveis de ambiente extras (lista de EnvVar; aceita `valueFrom` com `configMapKeyRef`/`secretKeyRef`). | `[]` |
 | `extraEnvFrom`                | Carrega todas as chaves de ConfigMaps/Secrets como variáveis (`configMapRef`/`secretRef`, `prefix` opcional). | `[]` |
 | `extraVolumes`                | Volumes extras do pod (ex.: `configMap`, `secret`, `emptyDir`, `persistentVolumeClaim`). | `[]` |
-| `extraVolumeMounts`           | Pontos de montagem extras no container, para os volumes de `extraVolumes`. | `[]`                   |
+| `extraVolumeMounts`           | Pontos de montagem extras no container, para os volumes de `extraVolumes`. | `[]` |
 | `extraInitContainers`         | Init containers extras. Cada item recebe os defaults de securityContext do container. Com `restartPolicy: Always`, vira sidecar nativo (Kubernetes ≥ 1.29). | `[]` |
 | `extraContainers`             | Containers extras no pod (sidecars), com os mesmos defaults de securityContext. Imagens com USER root precisam de `securityContext.runAsUser` no item em Kubernetes puro. | `[]` |
 
@@ -143,6 +143,60 @@ extraVolumeMounts:
     mountPath: /etc/nginx/conf.d
     readOnly: true
 ```
+
+### Filesystem somente leitura
+
+O nginx pode rodar com o filesystem da imagem somente leitura. Ele só grava em `/tmp` (o pid e os temporários `client_temp`, `proxy_temp` etc.); os logs já vão para stdout e stderr. Monte um `emptyDir` em `/tmp`:
+
+```yaml
+# readonly-values.yaml
+securityContext:
+  readOnlyRootFilesystem: true
+extraVolumes:
+  - name: tmp
+    emptyDir: {}          # aceita sizeLimit (ex.: 256Mi) ou medium: Memory
+extraVolumeMounts:
+  - name: tmp
+    mountPath: /tmp
+```
+
+```bash
+helm install my-nginx <nome-do-repositorio>/nginx -f readonly-values.yaml
+```
+
+Para servir conteúdo próprio, acrescente os volumes do html e da configuração (ver acima) às mesmas listas. O Helm substitui listas inteiras: se outro arquivo de values também definir `extraVolumes` ou `extraVolumeMounts`, ele precisa repetir o item `tmp`. Sem ele, o pod não sobe (`mkdir() "/tmp/proxy_temp" failed (30: Read-only file system)`).
+
+Os scripts do entrypoint da imagem que alteram arquivos em `/etc/nginx` não fazem efeito com o filesystem somente leitura: o `listen` IPv6 não é adicionado ao `default.conf`, e um modelo em `/etc/nginx/templates` não é processado (ver abaixo).
+
+### Modelos com variáveis de ambiente (envsubst)
+
+O entrypoint da imagem gera a configuração a partir de `/etc/nginx/templates/*.template`, substituindo as variáveis de ambiente, e grava o resultado em `/etc/nginx/conf.d`. Com o filesystem somente leitura, o script não tem onde gravar: o erro aparece só no log, e o nginx sobe com a página padrão. Nesse caso, monte também um `emptyDir` em `/etc/nginx/conf.d`:
+
+```yaml
+securityContext:
+  readOnlyRootFilesystem: true
+extraEnv:
+  - name: BACKEND_HOST
+    value: api.example.org
+extraVolumes:
+  - name: tmp
+    emptyDir: {}
+  - name: templates
+    configMap:
+      name: meu-nginx-templates   # chave default.conf.template
+  - name: confd
+    emptyDir: {}
+extraVolumeMounts:
+  - name: tmp
+    mountPath: /tmp
+  - name: templates
+    mountPath: /etc/nginx/templates
+    readOnly: true
+  - name: confd
+    mountPath: /etc/nginx/conf.d
+```
+
+O `emptyDir` esconde o `default.conf` da imagem, então o modelo precisa trazer o bloco `server` completo, com `listen` na porta de `containerPort`.
 
 > **Mudança incompatível na 1.0.0:** os values `overrides.html` e `overrides.default` foram removidos. Para migrar, troque cada `overrides.<x>` (`type`/`name`) pelo volume e pela montagem equivalentes acima. Com `type: secret`, o volume usa `secret.secretName`.
 
