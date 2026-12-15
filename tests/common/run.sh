@@ -20,7 +20,11 @@ set -euo pipefail
 dir="$(cd "$(dirname "$0")" && pwd)"
 chart="$dir/fixture"
 update=false
-[ "${1:-}" = "--update" ] && update=true
+case "${1:-}" in
+  --update) update=true ;;
+  "") ;;
+  *) echo "uso: $0 [--update]" >&2; exit 2 ;;
+esac
 
 helm dependency build --skip-refresh "$chart" >/dev/null
 
