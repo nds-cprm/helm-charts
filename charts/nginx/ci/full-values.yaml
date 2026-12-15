@@ -1,0 +1,135 @@
+# Exercita todos os recursos opcionais do chart (usado pelo ct e pelo kubeconform no CI)
+imagePullSecrets:
+  - name: registry-cred
+podAnnotations:
+  example.com/annotation: "true"
+serviceAccount:
+  create: true
+  annotations:
+    example.com/role: nginx
+extraHosts:
+  - ip: 127.0.0.1
+    hostnames:
+      - foo.local
+extraEnv:
+  - name: TZ
+    value: America/Sao_Paulo
+  - name: WORKERS
+    value: 4
+  - name: API_TOKEN
+    valueFrom:
+      secretKeyRef:
+        name: "{{ .Release.Name }}-api"
+        key: token
+  - name: UPSTREAM_HOST
+    valueFrom:
+      configMapKeyRef:
+        name: upstream-config
+        key: host
+extraEnvFrom:
+  - configMapRef:
+      name: nginx-env
+  - secretRef:
+      name: "{{ .Release.Name }}-secrets"
+    prefix: SECRET_
+extraVolumes:
+  - name: extra
+    emptyDir: {}
+  - name: certs
+    secret:
+      secretName: "{{ .Release.Name }}-certs"
+  - name: snippets
+    configMap:
+      name: nginx-snippets
+  - name: html
+    secret:
+      secretName: "{{ .Release.Name }}-html"
+  - name: conf
+    configMap:
+      name: nginx-default
+extraVolumeMounts:
+  - name: extra
+    mountPath: /extra
+  - name: certs
+    mountPath: /etc/nginx/certs
+    readOnly: true
+  - name: snippets
+    mountPath: /etc/nginx/snippets
+  - name: html
+    mountPath: /usr/share/nginx/html
+    readOnly: true
+  - name: conf
+    mountPath: /etc/nginx/conf.d
+    readOnly: true
+service:
+  port: 80
+ingress:
+  enabled: true
+  className: nginx
+  annotations:
+    example.com/ingress: "true"
+  hosts:
+    - host: nginx.example.com
+      paths:
+        - path: /
+          pathType: Prefix
+        - path: /static
+  tls:
+    - secretName: nginx-tls
+      hosts:
+        - nginx.example.com
+autoscaling:
+  enabled: true
+  targetMemoryUtilizationPercentage: 70
+nodeSelector:
+  kubernetes.io/os: linux
+tolerations:
+  - key: dedicated
+    operator: Exists
+affinity:
+  podAntiAffinity:
+    preferredDuringSchedulingIgnoredDuringExecution:
+      - weight: 100
+        podAffinityTerm:
+          topologyKey: kubernetes.io/hostname
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: nginx
+pdb:
+  enabled: true
+  maxUnavailable: 1
+  unhealthyPodEvictionPolicy: AlwaysAllow
+extraInitContainers:
+  - name: init-html
+    image: docker.io/library/busybox:1.38
+    command: ["sh", "-c", "echo {{ .Release.Name }} > /work/index.html"]
+    securityContext:
+      runAsUser: 65534
+    volumeMounts:
+      - name: extra
+        mountPath: /work
+  - name: native-sidecar
+    image: docker.io/library/busybox:1.38
+    restartPolicy: Always
+    command: ["sh", "-c", "while true; do sleep 3600; done"]
+    securityContext:
+      runAsUser: 65534
+extraContainers:
+  - name: sidecar
+    image: docker.io/library/busybox:1.38
+    command: ["sh", "-c", "while true; do sleep 3600; done"]
+    securityContext:
+      runAsUser: 65534
+      readOnlyRootFilesystem: true
+livenessProbe:
+  initialDelaySeconds: 5
+  failureThreshold: 5
+readinessProbe:
+  tcpSocket:
+    port: http
+startupProbe:
+  httpGet:
+    path: "/{{ .Release.Name }}"
+    port: http
+  failureThreshold: 30
+  periodSeconds: 2

@@ -1,99 +1,73 @@
-{{- $nginx := include "nginx.fullname" . -}}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: {{ $nginx }}
+  name: {{ include "common.names.fullname" . }}
   labels:
-    {{- include "nginx.labels" . | nindent 4 }}
+    {{- include "common.labels.standard" . | nindent 4 }}
 spec:
   {{- if not .Values.autoscaling.enabled }}
   replicas: {{ .Values.replicaCount }}
   {{- end }}
   selector:
     matchLabels:
-      {{- include "nginx.selectorLabels" . | nindent 6 }}
+      {{- include "common.labels.matchLabels" . | nindent 6 }}
   template:
     metadata:
+      {{- with .Values.podAnnotations }}
       annotations:
-        rollme: {{ randAlphaNum 5 | quote }}
-        {{- with .Values.podAnnotations }}
-        {{- toYaml . | nindent 8 }}
-        {{- end }}
-      labels:
-        {{- include "nginx.selectorLabels" . | nindent 8 }}
-    spec:
-      {{- with .Values.imagePullSecrets }}
-      imagePullSecrets:
-        {{- toYaml . | nindent 8 }}
+        {{- include "common.tplvalues.render" (dict "value" . "context" $) | nindent 8 }}
       {{- end }}
-      serviceAccountName: {{ include "nginx.serviceAccountName" . }}
+      labels:
+        {{- include "common.labels.matchLabels" . | nindent 8 }}
+    spec:
+      {{- with (include "common.pod.imagePullSecrets" .) }}
+      {{- . | nindent 6 }}
+      {{- end }}
+      serviceAccountName: {{ include "common.names.serviceAccountName" . }}
+      {{ include "common.pod.automountServiceAccountToken" . }}
       securityContext:
-        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+        {{- include "common.securityContext.pod" . | nindent 8 }}
+      {{- with (include "common.pod.extraVolumes" .) }}
       volumes:
-        {{- with .Values.overrides }}
-        {{- if ( and .html .html.enabled ) }}
-        - name: {{ $nginx }}-html
-          {{ .html.type | default "emptyDir" }}:
-            name: {{ .html.name }}
-        {{- end }}
-        {{- if ( and .default .default.enabled ) }}
-        - name: {{ $nginx }}-default
-          {{ .default.type | default "emptyDir" }}:
-            name: {{ .default.name }}
-        {{- end }}
-        {{- end }}
-        {{- with .Values.extraVolumes }}        
-        {{- toYaml . | nindent 8 }}
-        {{- end }}
-      {{- with .Values.extraHosts }}
-      hostAliases:
-        {{- toYaml . | nindent 8 }}
+        {{- . | nindent 8 }}
+      {{- end }}
+      {{- with (include "common.pod.hostAliases" .) }}
+      {{- . | nindent 6 }}
+      {{- end }}
+      {{- with (include "common.pod.extraInitContainers" .) }}
+      initContainers:
+        {{- . | nindent 8 }}
       {{- end }}
       containers:
         - name: {{ .Chart.Name }}
           securityContext:
-            {{- toYaml .Values.securityContext | nindent 12 }}
-          image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
+            {{- include "common.securityContext.container" . | nindent 12 }}
+          image: {{ include "common.images.image" . | quote }}
           imagePullPolicy: {{ .Values.image.pullPolicy }}
+          {{- with (include "common.container.extraEnv" .) }}
+          env:
+            {{- . | nindent 12 }}
+          {{- end }}
+          {{- with (include "common.container.extraEnvFrom" .) }}
+          envFrom:
+            {{- . | nindent 12 }}
+          {{- end }}
           ports:
             - name: http
-              containerPort: {{ .Values.service.port }}
+              containerPort: {{ .Values.containerPort }}
               protocol: TCP
+          {{- with (include "common.container.extraVolumeMounts" .) }}
           volumeMounts:
-            {{- with .Values.overrides }}
-            {{- if ( and .html .html.enabled ) }}
-            - name: {{ $nginx }}-html
-              readOnly: true
-              mountPath: /usr/share/nginx/html
-            {{- end }}
-            {{- if ( and .default .default.enabled ) }}
-            - name: {{ $nginx }}-default
-              readOnly: true
-              mountPath: /etc/nginx/conf.d
-            {{- end }}
-            {{- end }}
-            {{- with .Values.extraVolumeMounts }}
-            {{- toYaml . | nindent 12 }}
-            {{- end }}
-          livenessProbe:
-            httpGet:
-              path: /
-              port: http
-          readinessProbe:
-            httpGet:
-              path: /
-              port: http
+            {{- . | nindent 12 }}
+          {{- end }}
+          {{- with (include "common.container.probes" (dict "context" $ "defaults" (include "nginx.probes.defaults" .))) }}
+          {{- . | nindent 10 }}
+          {{- end }}
           resources:
             {{- toYaml .Values.resources | nindent 12 }}
-      {{- with .Values.nodeSelector }}
-      nodeSelector:
-        {{- toYaml . | nindent 8 }}
-      {{- end }}
-      {{- with .Values.affinity }}
-      affinity:
-        {{- toYaml . | nindent 8 }}
-      {{- end }}
-      {{- with .Values.tolerations }}
-      tolerations:
-        {{- toYaml . | nindent 8 }}
+        {{- with (include "common.pod.extraContainers" .) }}
+        {{- . | nindent 8 }}
+        {{- end }}
+      {{- with (include "common.pod.scheduling" .) }}
+      {{- . | nindent 6 }}
       {{- end }}

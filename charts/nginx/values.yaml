@@ -4,8 +4,26 @@
 
 replicaCount: 1
 
+global:
+  # Registry que substitui o de todas as imagens do chart (mirror, proxy cache,
+  # registry interno do OpenShift). Ex.: harbor.example.org/dockerhub
+  # docker.io/nginx/nginx-unprivileged -> <imageRegistry>/nginx/nginx-unprivileged
+  # Vale também para o busybox do helm test; não altera extraContainers.
+  imageRegistry: ""
+  # Segredos de pull usados por todos os pods do chart (inclusive o helm test),
+  # somados a imagePullSecrets. Use junto com imageRegistry para mirror privado.
+  imagePullSecrets: []
+  # - mirror-cred
+  openshift:
+    # Adapta o securityContext ao OpenShift/OKD, removendo runAsUser, runAsGroup,
+    # fsGroup e seLinuxOptions (a SCC restricted-v2 atribui esses valores).
+    #   auto: detecta pela API security.openshift.io/v1 (padrão)
+    #   force: sempre adapta (útil com "helm template" fora do cluster)
+    #   disabled: nunca adapta
+    adaptSecurityContext: auto
+
 image:
-  repository: docker.io/nginxinc/nginx-unprivileged
+  repository: docker.io/nginx/nginx-unprivileged
   pullPolicy: IfNotPresent
   # Overrides the image tag whose default is the chart appVersion.
   tag: ""
@@ -23,18 +41,26 @@ serviceAccount:
   # If not set and create is true, a name is generated using the fullname template
   name: ""
 
+# Monta o token da ServiceAccount no pod. O nginx não chama a API do
+# Kubernetes, então o padrão é false (menos superfície de ataque).
+automountServiceAccountToken: false
+
 podAnnotations: {}
 
+# securityContext do pod. Combinado com os defaults da biblioteca common:
+#   runAsNonRoot: true
+#   seccompProfile: {type: RuntimeDefault}
+#   fsGroupChangePolicy: OnRootMismatch
+# Cada chave informada aqui substitui a do default. Não fixe runAsUser/fsGroup:
+# no OpenShift/OKD eles são removidos (ver global.openshift).
 podSecurityContext: {}
-  # fsGroup: 2000
+  # fsGroup: 101
 
+# securityContext do container. Defaults da biblioteca common:
+#   allowPrivilegeEscalation: false
+#   capabilities: {drop: [ALL]}
 securityContext: {}
-  # capabilities:
-  #   drop:
-  #   - ALL
   # readOnlyRootFilesystem: true
-  # runAsNonRoot: true
-  # runAsUser: 1000
 
 # extra hosts for container's /etc/hosts
 extraHosts: []
@@ -43,22 +69,123 @@ extraHosts: []
   #     - localhost.localdomain
   #     - localhost
 
-# Additional volumes on the output Deployment definition.
-extraVolumes: []
-# - name: foo
-#   secret:
-#     secretName: mysecret
-#     optional: false
+# Variáveis de ambiente extras do container, no formato do Kubernetes
+# (aceita valueFrom de ConfigMap/Secret). Os valores passam por "tpl".
+extraEnv: []
+# - name: TZ
+#   value: America/Sao_Paulo
+# - name: API_TOKEN
+#   valueFrom:
+#     secretKeyRef:
+#       name: api-credenciais
+#       key: token
+# - name: UPSTREAM_HOST
+#   valueFrom:
+#     configMapKeyRef:
+#       name: upstream-config
+#       key: host
 
-# Additional volumeMounts on the output Deployment definition.
+# Carrega todas as chaves de ConfigMaps/Secrets como variáveis de ambiente.
+extraEnvFrom: []
+# - configMapRef:
+#     name: nginx-env
+# - secretRef:
+#     name: nginx-secrets
+#   prefix: SECRET_
+
+# Volumes extras do pod. Os valores passam por "tpl".
+# Para servir outro conteúdo ou trocar a configuração do nginx, monte um
+# ConfigMap ou Secret em /usr/share/nginx/html ou /etc/nginx/conf.d.
+# Mudanças nesses recursos não reiniciam os pods: use
+# "kubectl rollout restart" ou altere uma anotação em podAnnotations.
+extraVolumes: []
+# - name: html
+#   configMap:
+#     name: "{{ .Release.Name }}-html"
+# - name: conf
+#   configMap:
+#     name: "{{ .Release.Name }}-conf"
+
+# Pontos de montagem extras no container, para os volumes de extraVolumes.
 extraVolumeMounts: []
-# - name: foo
-#   mountPath: "/etc/foo"
+# - name: html
+#   mountPath: /usr/share/nginx/html
 #   readOnly: true
+# - name: conf
+#   mountPath: /etc/nginx/conf.d
+#   readOnly: true
+
+# Init containers extras (rodam antes do nginx, em ordem). Cada item recebe os
+# defaults de securityContext do container (allowPrivilegeEscalation: false,
+# capabilities.drop [ALL]), combinados com o securityContext do item.
+# Com restartPolicy: Always o item vira sidecar nativo (Kubernetes >= 1.29):
+# sobe antes do nginx e fica rodando.
+# Imagens com USER root (ex.: busybox) precisam de runAsUser no item em
+# Kubernetes puro; no OpenShift ele é removido e a SCC atribui o UID.
+extraInitContainers: []
+# - name: fetch-html
+#   image: docker.io/library/busybox:1.38
+#   command: ["sh", "-c", "echo ok > /work/index.html"]
+#   securityContext:
+#     runAsUser: 65534
+#   volumeMounts:
+#     - name: html
+#       mountPath: /work
+
+# Containers extras no pod (sidecars clássicos, sobem junto com o nginx).
+# Mesmas regras de securityContext dos init containers.
+extraContainers: []
+# - name: exporter
+#   image: docker.io/nginx/nginx-prometheus-exporter:1.4.2
+#   args: ["--nginx.scrape-uri=http://127.0.0.1:8080/stub_status"]
+#   ports:
+#     - name: metrics
+#       containerPort: 9113
+
+# Probes do container. Padrão: liveness e readiness com GET / na porta http.
+# Os campos informados substituem os do padrão, chave a chave; httpGet também
+# (só httpGet.path troca o caminho e mantém a porta). Outro handler (tcpSocket,
+# exec ou grpc) substitui o padrão inteiro: use tcpSocket quando a configuração
+# montada em /etc/nginx/conf.d não responder 200 na raiz.
+# enabled: false desliga a probe.
+livenessProbe: {}
+#   initialDelaySeconds: 10
+#   periodSeconds: 10
+#   failureThreshold: 3
+readinessProbe: {}
+#   httpGet:
+#     path: /healthz
+#     port: http
+# Sem padrão: só é criada se tiver um handler.
+startupProbe: {}
+#   tcpSocket:
+#     port: http
+#   failureThreshold: 30
+#   periodSeconds: 2
+
+# Porta em que o nginx escuta dentro do container (porta nomeada "http").
+# A imagem nginx-unprivileged escuta na 8080 (não-root não abre portas < 1024).
+# Só mude se a configuração montada em /etc/nginx/conf.d usar outro "listen".
+containerPort: 8080
 
 service:
   type: ClusterIP
+  # Porta exposta pelo Service; o tráfego vai para a porta "http" do container
+  # (containerPort). Pode ser 80 sem mudar a configuração do nginx.
   port: 8080
+  # Opções (omitidas quando não se aplicam ao tipo):
+  # sessionAffinity: ClientIP
+  # sessionAffinityConfig:
+  #   clientIP:
+  #     timeoutSeconds: 10800
+  # externalTrafficPolicy: Local     # NodePort/LoadBalancer; preserva o IP do cliente
+  # loadBalancerClass: ""            # só LoadBalancer
+  # loadBalancerSourceRanges: []     # só LoadBalancer: CIDRs liberados
+  # allocateLoadBalancerNodePorts: true
+  # internalTrafficPolicy: Cluster
+  # clusterIP: ""
+  # ipFamilyPolicy: SingleStack
+  # ipFamilies: [IPv4]
 
 ingress:
   enabled: false
@@ -95,18 +222,18 @@ autoscaling:
   targetCPUUtilizationPercentage: 80
   # targetMemoryUtilizationPercentage: 80
 
+# PodDisruptionBudget: limita quantos pods podem ser removidos ao mesmo tempo
+# em operações voluntárias (drain de nós, upgrade do cluster).
+# Informe só um de minAvailable ou maxUnavailable (número ou porcentagem).
+# Sem nenhum dos dois: maxUnavailable: 1.
+pdb:
+  enabled: false
+  minAvailable: ""
+  maxUnavailable: ""
+  # unhealthyPodEvictionPolicy: AlwaysAllow
+
 nodeSelector: {}
 
 tolerations: []
 
 affinity: {}
-
-overrides:
-  html:
-    type: configMap
-    name: nginx-html
-    enabled: false
-  default:
-    type: configMap
-    name: nginx-default
-    enabled: false
