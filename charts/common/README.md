@@ -117,7 +117,7 @@ Em charts com vários componentes, o parâmetro `inherit: true` (com contexto em
 | `interval` | `2` | segundos entre tentativas |
 | `timeout` | `300` | segundos até falhar (exit 1); `0` espera sem limite |
 | `image` | `docker.io/library/busybox:1.38` | imagem com `sh`, `nc` e `wget` |
-| `resources` | | resources do container |
+| `resources` | requests `10m`/`16Mi`, limits `100m`/`32Mi` | resources do container; `{}` omite o bloco |
 
 ## Registry global (`global.imageRegistry`)
 
@@ -271,9 +271,9 @@ O template do chart fica com uma linha, por exemplo `{{- include "common.service
 | `common.ingress` | `ingress.{enabled,className,annotations,tls,hosts}`; cada path aceita `serviceName`/`servicePort`; host sem `paths` e path sem `path` usam `/`; falha se não houver porta (`servicePort` ou `service.port`) | `serviceName`, `servicePort` |
 | `common.pvc` | `persistence.*` (ver [Persistência](#persistência-pvc)) | `persistence`, `nameSuffix` |
 | `common.pdb` | `pdb.{enabled,minAvailable,maxUnavailable,unhealthyPodEvictionPolicy}`; sem limites usa `maxUnavailable: 1`; falha se `minAvailable` >= réplicas fixas | — |
-| `common.testConnection` | `service.port` | `port`, `path`, `image` |
+| `common.testConnection` | `service.port` | `port`, `path`, `image`, `resources` |
 
-O pod de teste usa os `imagePullSecrets` do chart, não monta o token da ServiceAccount e não leva `app.kubernetes.io/name`, para não casar com o selector do Service e do PDB (senão viraria endpoint do Service durante o teste). Em vez disso, usa `app.kubernetes.io/component: test`, ou `<componente>-test`.
+O pod de teste tem resources padrão (requests `10m`/`16Mi`, limits `100m`/`32Mi`; parâmetro `resources` substitui, `{}` omite), para ser aceito em namespaces com ResourceQuota e sem LimitRange. Ele usa os `imagePullSecrets` do chart, não monta o token da ServiceAccount e não leva `app.kubernetes.io/name`, para não casar com o selector do Service e do PDB (senão viraria endpoint do Service durante o teste). Em vez disso, usa `app.kubernetes.io/component: test`, ou `<componente>-test`.
 
 ## Regras de evolução
 

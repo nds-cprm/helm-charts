@@ -16,6 +16,7 @@ waitFor:
   name: wait-db
   host: db
   port: 5432
+  resources: {}   # omite o bloco de resources
 extraContainers:
   - name: sidecar
     image: example.org/sidecar:1.0

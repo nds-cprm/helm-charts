@@ -105,3 +105,22 @@ chart (ou pelo chart pai, no caso de subcharts) não entram no cálculo.
 {{- end }}
 {{- join "\n" $lines }}
 {{- end }}
+
+{{/*
+Resources padrão dos containers auxiliares da biblioteca (busybox do helm test
+e do waitFor). Pequenos, mas com requests e limits de CPU e memória, para que
+o pod seja aceito em namespaces com ResourceQuota e sem LimitRange (comum em
+projetos do OpenShift).
+Parâmetro (dict): params, os parâmetros do helper. Se tiverem a chave
+"resources", ela substitui o padrão; com {}, o bloco é omitido.
+Retorna YAML (vazio quando não há resources).
+*/}}
+{{- define "common.resources.auxiliary" -}}
+{{- $res := dict "requests" (dict "cpu" "10m" "memory" "16Mi") "limits" (dict "cpu" "100m" "memory" "32Mi") }}
+{{- if and (kindIs "map" .params) (hasKey .params "resources") }}
+{{- $res = get .params "resources" | default dict }}
+{{- end }}
+{{- with $res }}
+{{- toYaml . }}
+{{- end }}
+{{- end }}

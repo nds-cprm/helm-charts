@@ -275,7 +275,9 @@ spec:
 {{/*
 Pod de teste do "helm test": faz um wget no Service.
 Parâmetros opcionais (dict): port (padrão <values>.service.port),
-path (padrão ""), image (padrão "docker.io/library/busybox:1.38").
+path (padrão ""), image (padrão "docker.io/library/busybox:1.38"),
+resources (padrão: requests 10m/16Mi, limits 100m/32Mi, para namespaces com
+ResourceQuota; {} omite o bloco).
 Roda como não-root (UID 65534 fora do OpenShift) e com filesystem somente leitura.
 Usa os mesmos imagePullSecrets do chart (necessário com global.imageRegistry
 apontando para um mirror privado).
@@ -317,6 +319,10 @@ spec:
       image: {{ include "common.images.globalRegistry" (dict "context" $root "image" ($params.image | default "docker.io/library/busybox:1.38")) }}
       securityContext:
         {{- include "common.securityContext.container" (dict "context" $root "securityContext" (dict "readOnlyRootFilesystem" true)) | nindent 8 }}
+      {{- with (include "common.resources.auxiliary" (dict "params" $params)) }}
+      resources:
+        {{- . | nindent 8 }}
+      {{- end }}
       command: ['wget']
       args: ['-q', '-O', '/dev/null', '{{ $fullName }}:{{ $port }}{{ $params.path | default "" }}']
   restartPolicy: Never

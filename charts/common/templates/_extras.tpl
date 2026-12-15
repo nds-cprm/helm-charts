@@ -212,7 +212,8 @@ Parâmetros (dict):
   interval  segundos entre tentativas (padrão 2)
   timeout   segundos até desistir com erro (padrão 300; 0 = espera sem limite)
   image     imagem com sh, nc e wget (padrão docker.io/library/busybox:1.38)
-  resources resources do container (opcional)
+  resources resources do container (padrão: requests 10m/16Mi, limits
+            100m/32Mi; {} omite o bloco)
 host, port e url passam por "tpl".
 
   initContainers:
@@ -261,6 +262,6 @@ echo "%s disponível"
 {{- $scDefaults := printf "%s\nreadOnlyRootFilesystem: true\nrunAsNonRoot: true\nrunAsUser: 65534\nrunAsGroup: 65534" (include "common.securityContext.defaults.container" $root) }}
 {{- $c := dict "name" $name "image" (include "common.images.globalRegistry" (dict "context" $root "image" (get . "image" | default "docker.io/library/busybox:1.38"))) "imagePullPolicy" "IfNotPresent" "command" (list "sh" "-c" $script) "env" $env }}
 {{- $_ := set $c "securityContext" (include "common.securityContext.render" (dict "defaults" $scDefaults "override" dict "root" $root) | fromYaml) }}
-{{- with (get . "resources") }}{{- $_ := set $c "resources" . }}{{- end }}
+{{- with (include "common.resources.auxiliary" (dict "params" .)) }}{{- $_ := set $c "resources" (fromYaml .) }}{{- end }}
 {{- toYaml (list $c) }}
 {{- end }}

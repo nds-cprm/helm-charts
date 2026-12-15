@@ -483,6 +483,13 @@ spec:
           drop:
           - ALL
         readOnlyRootFilesystem: true
+      resources:
+        limits:
+          cpu: 100m
+          memory: 32Mi
+        requests:
+          cpu: 10m
+          memory: 16Mi
       command: ['wget']
       args: ['-q', '-O', '/dev/null', 'full:8080']
   restartPolicy: Never
@@ -520,6 +527,13 @@ spec:
           drop:
           - ALL
         readOnlyRootFilesystem: true
+      resources:
+        limits:
+          cpu: 100m
+          memory: 32Mi
+        requests:
+          cpu: 10m
+          memory: 16Mi
       command: ['wget']
       args: ['-q', '-O', '/dev/null', 'full-worker:9000']
   restartPolicy: Never
