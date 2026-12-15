@@ -11,7 +11,7 @@ keywords:
   - proxy
   - load balancing
 home: https://nginx.org/
-sources: 
+sources:
   - https://github.com/nginx/nginx
   - https://github.com/nginx/docker-nginx-unprivileged
 maintainers:
