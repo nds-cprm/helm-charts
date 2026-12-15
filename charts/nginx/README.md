@@ -2,23 +2,17 @@
 
 ![Imagem do nginx](https://nginx.org/nginx.png)
 
-Este Chart Helm implanta o Nginx no Kubernetes.
+Este chart implanta o Nginx no Kubernetes com a imagem [`nginx/nginx-unprivileged`](https://github.com/nginx/docker-nginx-unprivileged), que roda sem root e escuta na porta 8080.
 
 ## Pré-requisitos
 
-* Helm instalado (versão 3 ou superior recomendada)
-* Kubernetes cluster em execução (testado em OpenShift local e OCP)
-* `kubectl` configurado para interagir com o seu cluster (`oc`, no caso de OpenShift)
+* Helm 3.
+* Kubernetes 1.23 ou mais recente. Testado no minikube (namespace com Pod Security `restricted`) e no OpenShift/OKD (SCC `restricted-v2`).
+* `kubectl` (ou `oc`, no OpenShift) configurado para o cluster.
 
-## Instalando o Chart
+O container roda como não-root (`runAsNonRoot`, sem escalação de privilégio, sem capabilities, seccomp `RuntimeDefault`) e funciona com o UID aleatório que o OpenShift atribui. No OpenShift/OKD, `runAsUser`, `runAsGroup`, `fsGroup` e `seLinuxOptions` são removidos automaticamente (ver `global.openshift.adaptSecurityContext`).
 
-Para instalar o chart com um nome de release de `my-nginx`:
-
-```bash
-helm install my-nginx .
-```
-
-Ou, se o chart estiver em um repositório Helm:
+## Instalação
 
 ```bash
 helm repo add <nome-do-repositorio> https://nds-cprm.github.io/helm-charts/
@@ -26,74 +20,136 @@ helm repo update
 helm install my-nginx <nome-do-repositorio>/nginx
 ```
 
-## Desinstalando o Chart
+A partir de uma cópia deste repositório:
 
-Para desinstalar a release `my-nginx`:
+```bash
+helm dependency build charts/nginx
+helm install my-nginx charts/nginx
+```
+
+Para mudar a configuração, passe um arquivo de values com `-f` (vale também no `helm upgrade`):
+
+```bash
+helm upgrade --install my-nginx <nome-do-repositorio>/nginx -f my-values.yaml
+```
+
+Para testar a instalação (um pod faz uma requisição HTTP ao Service):
+
+```bash
+helm test my-nginx
+```
+
+Para desinstalar:
 
 ```bash
 helm uninstall my-nginx
 ```
 
-# Configuração
+## Configuração
 
-A tabela abaixo lista os parâmetros configuráveis do chart Nginx e seus valores padrão. Você pode sobrescrever esses valores durante a instalação ou em um arquivo `values.yaml` personalizado.
+Os parâmetros estão agrupados por assunto. A coluna "Exemplo" usa a forma compacta do YAML (`{chave: valor}` para mapas e `[...]` para listas), que pode ser escrita assim no arquivo de values ou expandida em várias linhas. Nas linhas que agrupam vários parâmetros, o exemplo mostra o nome do parâmetro usado. O `values.yaml` traz outros exemplos comentados.
 
-### Parâmetros gerais
+### Globais
 
-| Parâmetro                     | Descrição                                                                  | Valor Padrão           |
-| :---------------------------- | :------------------------------------------------------------------------- | :--------------------- |
-| `replicaCount`                | Número desejado de réplicas do Nginx.                                      | `1`                    |
-| `image.repository`            | O repositório da imagem Docker do Nginx.                                   | `docker.io/nginx/nginx-unprivileged` |
-| `image.pullPolicy`            | A política de pull da imagem Docker (`IfNotPresent`, `Always`, `Never`).    | `IfNotPresent`         |
-| `image.tag`                   | Tag específica da imagem Docker do Nginx (deixa em branco para usar a tag padrão do chart). | `""`                   |
-| `imagePullSecrets`            | Lista de segredos para pull de imagens de um registro privado.             | `[]`                   |
-| `nameOverride`                | Nome para sobrescrever o nome padrão do chart.                             | `""`                   |
-| `fullnameOverride`            | Nome completo para sobrescrever o nome gerado para os recursos.           | `""`                   |
-| `serviceAccount.create`       | Indica se uma ServiceAccount deve ser criada.                             | `false`                |
-| `serviceAccount.annotations`  | Anotações a serem adicionadas à ServiceAccount.                           | `{}`                   |
-| `serviceAccount.name`         | Nome da ServiceAccount a ser usada (se não criado automaticamente).         | `""`                   |
-| `automountServiceAccountToken` | Monta o token da ServiceAccount no pod. O nginx não chama a API do Kubernetes. | `false` |
-| `podAnnotations`              | Anotações a serem adicionadas aos pods do Nginx (aceitam `tpl`, ex.: `"{{ .Release.Name }}"`).                           | `{}`                   |
-| `podLabels`                   | Labels extras dos pods (aceitam `tpl`). Chaves iguais às de seleção (`app.kubernetes.io/name` e `instance`) são ignoradas, para o Deployment continuar achando os pods. | `{}` |
-| `podSecurityContext`          | securityContext do pod. Combinado com os defaults `runAsNonRoot: true`, `seccompProfile: RuntimeDefault` e `fsGroupChangePolicy: OnRootMismatch`. | `{}` |
-| `securityContext`             | securityContext do container. Combinado com os defaults `allowPrivilegeEscalation: false` e `capabilities.drop: [ALL]`. Para o filesystem somente leitura, ver [o exemplo](#filesystem-somente-leitura). | `{}` |
-| `global.openshift.adaptSecurityContext` | `auto`, `force` ou `disabled`. Em OpenShift/OKD, remove `runAsUser`, `runAsGroup`, `fsGroup` e `seLinuxOptions`, que a SCC atribui. | `auto` |
-| `global.imageRegistry` | Substitui o registry de todas as imagens do chart, inclusive o busybox do `helm test` (mirror, proxy cache, registry interno). Não altera `extraContainers`/`extraInitContainers`. | `""` |
-| `global.imagePullSecrets` | Segredos de pull somados a `imagePullSecrets` (sem repetir), em todos os pods do chart, inclusive o do `helm test`. Nomes ou objetos `{name}`. | `[]` |
-| `service.type`                | Tipo do serviço Kubernetes para expor o Nginx (`ClusterIP`, `LoadBalancer`, `NodePort`). | `ClusterIP`            |
-| `containerPort`               | Porta em que o nginx escuta no container (porta nomeada `http`). A imagem escuta na 8080; mude só se a configuração em `/etc/nginx/conf.d` usar outro `listen`. | `8080` |
-| `service.port`                | Porta exposta pelo Service. Encaminha para a porta `http` do container, então pode ser `80` sem mudar a configuração do nginx. | `8080` |
-| `service.sessionAffinity`, `service.sessionAffinityConfig` | Afinidade de sessão (`ClientIP`). | — |
-| `service.externalTrafficPolicy` | `Cluster` ou `Local` (preserva o IP do cliente). Só em `NodePort`/`LoadBalancer`. | — |
-| `service.loadBalancerClass`, `service.loadBalancerSourceRanges`, `service.allocateLoadBalancerNodePorts`, `service.loadBalancerIP` | Opções de `LoadBalancer` (omitidas nos outros tipos). | — |
-| `service.clusterIP`, `service.internalTrafficPolicy`, `service.ipFamilyPolicy`, `service.ipFamilies` | Opções gerais do Service. | — |
-| `livenessProbe`, `readinessProbe` | Probes do container. Padrão: `httpGet` em `/` na porta `http`. Os campos informados substituem os do padrão; `httpGet` é combinado com o padrão (só `httpGet.path` mantém a porta); outro handler (`tcpSocket`, `exec`, `grpc`) substitui o padrão inteiro; `enabled: false` desliga. | `{}` |
-| `startupProbe`                | Probe de inicialização. Sem padrão: só é criada se tiver um handler.       | `{}`                   |
-| `ingress.enabled`             | Indica se um recurso Ingress deve ser criado para o Nginx.                 | `false`                |
-| `ingress.className`           | Classe do Ingress a ser usada.                                            | `""`                   |
-| `ingress.annotations`         | Anotações a serem adicionadas ao Ingress do Nginx.                         | `{}`                   |
-| `ingress.hosts`               | Lista de hosts para o Ingress do Nginx.                                    | `- host: nginx-unprivileged.apps-crc.testing...` |
-| `ingress.tls`                 | Configurações de TLS para o Ingress do Nginx.                           | `[]`                   |
-| `resources`                   | Requisições e limites de recursos para o pod do Nginx.                     | `{}`                   |
-| `autoscaling.enabled`         | Indica se o Horizontal Pod Autoscaler deve ser habilitado.               | `false`                |
-| `autoscaling.minReplicas`     | Número mínimo de réplicas para o autoscaling.                              | `1`                    |
-| `autoscaling.maxReplicas`     | Número máximo de réplicas para o autoscaling.                              | `5`                    |
-| `autoscaling.targetCPUUtilizationPercentage` | Percentual alvo de utilização da CPU para o autoscaling.                  | `80`                   |
-| `pdb.enabled`                 | Cria um PodDisruptionBudget.                                              | `false`                |
-| `pdb.minAvailable` / `pdb.maxUnavailable` | Informe só um (número ou porcentagem). Sem nenhum, usa `maxUnavailable: 1`. `minAvailable` >= `replicaCount` é recusado, porque bloquearia o drain de nós. | `""` |
-| `pdb.unhealthyPodEvictionPolicy` | `IfHealthyBudget` ou `AlwaysAllow`.                                    | —                      |
-| `nodeSelector`                | Seletor de nós para restringir em quais nós os pods podem ser agendados.   | `{}`                   |
-| `tolerations`                 | Tolerâncias para permitir que os pods sejam agendados em nós com taints específicos. | `[]`                   |
-| `affinity`                    | Regras de afinidade e anti-afinidade para controlar o agendamento de pods. | `{}`                   |
-| `extraHosts`                  | Entradas extras no `/etc/hosts` do pod (`hostAliases`).                   | `[]`                   |
-| `extraEnv`                    | Variáveis de ambiente extras (lista de EnvVar; aceita `valueFrom` com `configMapKeyRef`/`secretKeyRef`). | `[]` |
-| `extraEnvFrom`                | Carrega todas as chaves de ConfigMaps/Secrets como variáveis (`configMapRef`/`secretRef`, `prefix` opcional). | `[]` |
-| `extraVolumes`                | Volumes extras do pod (ex.: `configMap`, `secret`, `emptyDir`, `persistentVolumeClaim`). | `[]` |
-| `extraVolumeMounts`           | Pontos de montagem extras no container, para os volumes de `extraVolumes`. | `[]` |
-| `extraInitContainers`         | Init containers extras. Cada item recebe os defaults de securityContext do container. Com `restartPolicy: Always`, vira sidecar nativo (Kubernetes ≥ 1.29). | `[]` |
-| `extraContainers`             | Containers extras no pod (sidecars), com os mesmos defaults de securityContext. Imagens com USER root precisam de `securityContext.runAsUser` no item em Kubernetes puro. | `[]` |
+Valem para todas as imagens e todos os pods do chart, inclusive o do `helm test`.
 
-Todos os parâmetros `extra*` aceitam templates, por exemplo `name: "{{ .Release.Name }}-secrets"`.
+| Parâmetro | Descrição | Padrão | Exemplo |
+| :-- | :-- | :-- | :-- |
+| `global.openshift.adaptSecurityContext` | `auto`, `force` ou `disabled`. Em OpenShift/OKD, remove `runAsUser`, `runAsGroup`, `fsGroup` e `seLinuxOptions`, que a SCC atribui. | `auto` | `force` |
+| `global.imageRegistry` | Substitui o registry de todas as imagens do chart, inclusive o busybox do `helm test` (mirror, proxy cache, registry interno). Não altera `extraContainers`/`extraInitContainers`. | `""` | `harbor.example.org/dockerhub` |
+| `global.imagePullSecrets` | Segredos de pull somados a `imagePullSecrets` (sem repetir), em todos os pods do chart, inclusive o do `helm test`. Nomes ou objetos `{name}`. | `[]` | `[mirror-cred]` |
+
+### Imagem e nomes
+
+| Parâmetro | Descrição | Padrão | Exemplo |
+| :-- | :-- | :-- | :-- |
+| `image.repository` | O repositório da imagem Docker do Nginx. | `docker.io/nginx/nginx-unprivileged` | `harbor.example.org/nginx/nginx-unprivileged` |
+| `image.pullPolicy` | A política de pull da imagem Docker (`IfNotPresent`, `Always`, `Never`). | `IfNotPresent` | `Always` |
+| `image.tag` | Tag específica da imagem Docker do Nginx (deixa em branco para usar a tag padrão do chart). | `""` | `"1.30.9"` |
+| `imagePullSecrets` | Lista de segredos para pull de imagens de um registro privado. | `[]` | `[{name: registry-cred}]` |
+| `nameOverride` | Nome para sobrescrever o nome padrão do chart. | `""` | `web` |
+| `fullnameOverride` | Nome completo para sobrescrever o nome gerado para os recursos. | `""` | `site-principal` |
+
+### Pod e container
+
+| Parâmetro | Descrição | Padrão | Exemplo |
+| :-- | :-- | :-- | :-- |
+| `replicaCount` | Número desejado de réplicas do Nginx. | `1` | `3` |
+| `containerPort` | Porta em que o nginx escuta no container (porta nomeada `http`). A imagem escuta na 8080; mude só se a configuração em `/etc/nginx/conf.d` usar outro `listen`. | `8080` | `8081` |
+| `resources` | Requisições e limites de recursos para o pod do Nginx. | `{}` | `{requests: {cpu: 50m, memory: 64Mi}, limits: {memory: 128Mi}}` |
+| `podAnnotations` | Anotações a serem adicionadas aos pods do Nginx (aceitam `tpl`). | `{}` | `{example.org/release: "{{ .Release.Name }}"}` |
+| `podLabels` | Labels extras dos pods (aceitam `tpl`). Chaves iguais às de seleção (`app.kubernetes.io/name` e `instance`) são ignoradas, para o Deployment continuar achando os pods. | `{}` | `{team: geo}` |
+| `livenessProbe`, `readinessProbe` | Probes do container. Padrão: `httpGet` em `/` na porta `http`. Os campos informados substituem os do padrão; `httpGet` é combinado com o padrão (só `httpGet.path` mantém a porta); outro handler (`tcpSocket`, `exec`, `grpc`) substitui o padrão inteiro; `enabled: false` desliga. | `{}` | `readinessProbe: {httpGet: {path: /healthz}}` |
+| `startupProbe` | Probe de inicialização. Sem padrão: só é criada se tiver um handler. | `{}` | `{tcpSocket: {port: http}, failureThreshold: 30}` |
+
+### Segurança e ServiceAccount
+
+| Parâmetro | Descrição | Padrão | Exemplo |
+| :-- | :-- | :-- | :-- |
+| `podSecurityContext` | securityContext do pod. Combinado com os defaults `runAsNonRoot: true`, `seccompProfile: RuntimeDefault` e `fsGroupChangePolicy: OnRootMismatch`. | `{}` | `{fsGroup: 101}` |
+| `securityContext` | securityContext do container. Combinado com os defaults `allowPrivilegeEscalation: false` e `capabilities.drop: [ALL]`. Para o filesystem somente leitura, ver [o exemplo](#filesystem-somente-leitura). | `{}` | `{readOnlyRootFilesystem: true}` |
+| `serviceAccount.create` | Indica se uma ServiceAccount deve ser criada. | `false` | `true` |
+| `serviceAccount.name` | Nome da ServiceAccount a ser usada (se não criado automaticamente). | `""` | `nginx-web` |
+| `serviceAccount.annotations` | Anotações a serem adicionadas à ServiceAccount. | `{}` | `{example.org/role: web}` |
+| `automountServiceAccountToken` | Monta o token da ServiceAccount no pod. O nginx não chama a API do Kubernetes. | `false` | `true` |
+
+### Service
+
+Opções sem valor padrão (—) só aparecem no manifesto quando informadas, e só nos tipos de Service que as aceitam.
+
+| Parâmetro | Descrição | Padrão | Exemplo |
+| :-- | :-- | :-- | :-- |
+| `service.type` | Tipo do serviço Kubernetes para expor o Nginx (`ClusterIP`, `LoadBalancer`, `NodePort`). | `ClusterIP` | `LoadBalancer` |
+| `service.port` | Porta exposta pelo Service. Encaminha para a porta `http` do container, então pode ser `80` sem mudar a configuração do nginx. | `8080` | `80` |
+| `service.sessionAffinity`, `service.sessionAffinityConfig` | Afinidade de sessão (`ClientIP`). | — | `sessionAffinity: ClientIP` |
+| `service.externalTrafficPolicy` | `Cluster` ou `Local` (preserva o IP do cliente). Só em `NodePort`/`LoadBalancer`. | — | `Local` |
+| `service.loadBalancerClass`, `service.loadBalancerSourceRanges`, `service.allocateLoadBalancerNodePorts`, `service.loadBalancerIP` | Opções de `LoadBalancer` (omitidas nos outros tipos). | — | `loadBalancerSourceRanges: [10.0.0.0/8]` |
+| `service.clusterIP`, `service.internalTrafficPolicy`, `service.ipFamilyPolicy`, `service.ipFamilies` | Opções gerais do Service. | — | `ipFamilyPolicy: PreferDualStack` |
+
+### Ingress
+
+| Parâmetro | Descrição | Padrão | Exemplo |
+| :-- | :-- | :-- | :-- |
+| `ingress.enabled` | Indica se um recurso Ingress deve ser criado para o Nginx. | `false` | `true` |
+| `ingress.className` | Classe do Ingress a ser usada. | `""` | `nginx` |
+| `ingress.annotations` | Anotações a serem adicionadas ao Ingress do Nginx. | `{}` | `{cert-manager.io/cluster-issuer: letsencrypt}` |
+| `ingress.hosts` | Lista de hosts para o Ingress do Nginx. | `- host: nginx-unprivileged.apps-crc.testing...` | `[{host: www.example.org, paths: [{path: /, pathType: Prefix}]}]` |
+| `ingress.tls` | Configurações de TLS para o Ingress do Nginx. | `[]` | `[{secretName: www-tls, hosts: [www.example.org]}]` |
+
+### Escala e disponibilidade
+
+| Parâmetro | Descrição | Padrão | Exemplo |
+| :-- | :-- | :-- | :-- |
+| `autoscaling.enabled` | Indica se o Horizontal Pod Autoscaler deve ser habilitado. | `false` | `true` |
+| `autoscaling.minReplicas` | Número mínimo de réplicas para o autoscaling. | `1` | `2` |
+| `autoscaling.maxReplicas` | Número máximo de réplicas para o autoscaling. | `5` | `10` |
+| `autoscaling.targetCPUUtilizationPercentage` | Percentual alvo de utilização da CPU para o autoscaling. | `80` | `70` |
+| `autoscaling.targetMemoryUtilizationPercentage` | Percentual alvo de utilização da memória para o autoscaling (opcional). | — | `80` |
+| `pdb.enabled` | Cria um PodDisruptionBudget. | `false` | `true` |
+| `pdb.minAvailable` / `pdb.maxUnavailable` | Informe só um (número ou porcentagem). Sem nenhum, usa `maxUnavailable: 1`. `minAvailable` >= `replicaCount` é recusado, porque bloquearia o drain de nós. | `""` | `maxUnavailable: 50%` |
+| `pdb.unhealthyPodEvictionPolicy` | `IfHealthyBudget` ou `AlwaysAllow`. | — | `AlwaysAllow` |
+
+### Agendamento
+
+| Parâmetro | Descrição | Padrão | Exemplo |
+| :-- | :-- | :-- | :-- |
+| `nodeSelector` | Seletor de nós para restringir em quais nós os pods podem ser agendados. | `{}` | `{kubernetes.io/os: linux}` |
+| `tolerations` | Tolerâncias para permitir que os pods sejam agendados em nós com taints específicos. | `[]` | `[{key: dedicated, operator: Exists}]` |
+| `affinity` | Regras de afinidade e anti-afinidade para controlar o agendamento de pods. | `{}` | `{nodeAffinity: {requiredDuringSchedulingIgnoredDuringExecution: …}}` |
+
+### Extras do pod
+
+Todos aceitam templates, por exemplo `name: "{{ .Release.Name }}-secrets"`.
+
+| Parâmetro | Descrição | Padrão | Exemplo |
+| :-- | :-- | :-- | :-- |
+| `extraHosts` | Entradas extras no `/etc/hosts` do pod (`hostAliases`). | `[]` | `[{ip: 10.0.0.5, hostnames: [db.local]}]` |
+| `extraEnv` | Variáveis de ambiente extras (lista de EnvVar; aceita `valueFrom` com `configMapKeyRef`/`secretKeyRef`). | `[]` | `[{name: TZ, value: America/Sao_Paulo}]` |
+| `extraEnvFrom` | Carrega todas as chaves de ConfigMaps/Secrets como variáveis (`configMapRef`/`secretRef`, `prefix` opcional). | `[]` | `[{configMapRef: {name: nginx-env}}]` |
+| `extraVolumes` | Volumes extras do pod (ex.: `configMap`, `secret`, `emptyDir`, `persistentVolumeClaim`). | `[]` | `[{name: html, configMap: {name: site-html}}]` |
+| `extraVolumeMounts` | Pontos de montagem extras no container, para os volumes de `extraVolumes`. | `[]` | `[{name: html, mountPath: /usr/share/nginx/html}]` |
+| `extraInitContainers` | Init containers extras. Cada item recebe os defaults de securityContext do container. Com `restartPolicy: Always`, vira sidecar nativo (Kubernetes ≥ 1.29). | `[]` | `[{name: init, image: docker.io/library/busybox:1.38, command: [true]}]` |
+| `extraContainers` | Containers extras no pod (sidecars), com os mesmos defaults de securityContext. Imagens com USER root precisam de `securityContext.runAsUser` no item em Kubernetes puro. | `[]` | `[{name: exporter, image: docker.io/nginx/nginx-prometheus-exporter:1.4.2}]` |
 
 Exemplo: variáveis e arquivos vindos de ConfigMap e Secret:
 
@@ -117,10 +173,9 @@ extraVolumeMounts:
     readOnly: true
 ```
 
-
 ### Conteúdo e configuração do nginx
 
-O chart não cria ConfigMaps. Para servir outro conteúdo ou trocar a configuração, monte um ConfigMap ou Secret com `extraVolumes` e `extraVolumeMounts`:
+O chart não cria ConfigMaps. Para servir outro conteúdo ou trocar a configuração, monte um ConfigMap ou Secret com `extraVolumes` e `extraVolumeMounts`. Alterar o conteúdo desses ConfigMaps e Secrets não reinicia os pods: use `kubectl rollout restart deployment/<release>-nginx` ou mude uma anotação em `podAnnotations`.
 
 | Caminho | Conteúdo |
 | :------ | :------- |
@@ -200,24 +255,10 @@ O `emptyDir` esconde o `default.conf` da imagem, então o modelo precisa trazer 
 
 > **Mudança incompatível na 1.0.0:** os values `overrides.html` e `overrides.default` foram removidos. Para migrar, troque cada `overrides.<x>` (`type`/`name`) pelo volume e pela montagem equivalentes acima. Com `type: secret`, o volume usa `secret.secretName`.
 
-## Uso
+## Acesso
 
-> Os ConfigMaps e Secrets montados por `extraVolumes` não são acompanhados: alterar o conteúdo deles não reinicia os pods. Use `kubectl rollout restart deployment/<release>-nginx` ou mude uma anotação em `podAnnotations`.
-
-Após a instalação, você pode acessar o Nginx através do serviço Kubernetes exposto na porta de `service.port` (padrão `8080`) dentro do cluster. Se o Ingress estiver habilitado e configurado, você poderá acessar o Nginx através do hostname definido em `ingress.hosts`.
-
-## Configuração Avançada
-
-Você pode personalizar ainda mais a implantação do Nginx criando um arquivo `values.yaml` personalizado e fornecendo-o durante a instalação ou atualização do chart:
-
-```bash
-helm install -f my-values.yaml my-nginx .
-# ou
-helm upgrade -f my-values.yaml my-nginx .
-```
-
-Consulte o arquivo `values.yaml` para obter todos os parâmetros configuráveis.
+Dentro do cluster, o nginx responde no Service `<release>-nginx`, na porta de `service.port` (padrão `8080`). Com o Ingress habilitado, use os hosts de `ingress.hosts`. As instruções exatas aparecem no fim do `helm install` (e em `helm get notes <release>`).
 
 ## Contribuições
 
-Sinta-se à vontade para contribuir com este chart através de pull requests no repositório.
+Abra uma issue ou um pull request em <https://github.com/nds-cprm/helm-charts>.
