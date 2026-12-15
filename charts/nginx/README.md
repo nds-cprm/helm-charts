@@ -47,6 +47,21 @@ helm uninstall my-nginx
 
 ## Configuração
 
+### Validação dos values
+
+O chart traz um `values.schema.json`, que o Helm aplica no `install`, no `upgrade`, no `template` e no `lint`. Ele recusa, antes de criar qualquer recurso:
+
+* a falta de `image.repository`, `containerPort` ou `service.port`, e tipos ou valores inválidos (por exemplo `service.type: Foo`, `extraEnv` como mapa em vez de lista, ou `image.tag: 1.30` sem aspas, que o YAML lê como o número `1.3`);
+* securityContext que a SCC `restricted-v2` do OpenShift/OKD (e o Pod Security `restricted`) barraria, no pod, no container e nos `extraInitContainers`/`extraContainers`: `privileged: true`, `allowPrivilegeEscalation: true`, `runAsNonRoot: false`, `runAsUser: 0`, capabilities adicionadas além de `NET_BIND_SERVICE` e seccomp diferente de `RuntimeDefault` ou `Localhost`.
+
+Chaves que o schema não conhece são aceitas.
+
+```
+Error: values don't meet the specifications of the schema(s) in the following chart(s):
+nginx:
+- securityContext.runAsUser: Must be greater than or equal to 1
+```
+
 Os parâmetros estão agrupados por assunto. A coluna "Exemplo" usa a forma compacta do YAML (`{chave: valor}` para mapas e `[...]` para listas), que pode ser escrita assim no arquivo de values ou expandida em várias linhas. Nas linhas que agrupam vários parâmetros, o exemplo mostra o nome do parâmetro usado. O `values.yaml` traz outros exemplos comentados.
 
 ### Globais
