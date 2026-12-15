@@ -47,8 +47,9 @@ automountServiceAccountToken: false
 
 podAnnotations: {}
 
-# Labels extras dos pods (aceitam tpl). Não substituem os labels de seleção
-# (app.kubernetes.io/name e instance): chaves iguais são ignoradas.
+# Labels extras dos pods (aceitam tpl). Os pods já recebem
+# app.kubernetes.io/name, instance, version e managed-by; chaves iguais a
+# essas são ignoradas.
 podLabels: {}
 #   example.org/team: geo
 

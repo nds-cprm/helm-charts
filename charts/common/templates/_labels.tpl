@@ -46,9 +46,13 @@ appVersion original.
 
 {{/*
 Labels do template do Pod: os de seleção (common.labels.matchLabels), na mesma
-ordem, seguidos dos labels extras de <values>.podLabels.
-  - podLabels não sobrescreve labels de seleção: chaves iguais às do selector
-    são descartadas (senão o Deployment/StatefulSet não acharia os pods);
+ordem, app.kubernetes.io/version (se houver appVersion) e
+app.kubernetes.io/managed-by, seguidos dos labels extras de <values>.podLabels.
+Não inclui helm.sh/chart: ele muda a cada versão do chart e reiniciaria os pods
+em todo upgrade, mesmo sem mudança neles. O version muda com o appVersion, o que
+normalmente já acompanha a troca da imagem.
+  - podLabels não sobrescreve esses labels: chaves iguais são descartadas
+    (no caso do selector, senão o Deployment/StatefulSet não acharia os pods);
   - os valores passam por "tpl" e viram string (label só aceita string).
 Parâmetro opcional (dict): podLabels, que substitui o value.
 
@@ -67,6 +71,10 @@ Parâmetro opcional (dict): podLabels, que substitui o value.
 {{- $extra = .Values.podLabels }}
 {{- end }}
 {{- $match := include "common.labels.matchLabels" . }}
+{{- with (include "common.labels.version" $root) }}
+{{- $match = printf "%s\napp.kubernetes.io/version: %s" $match (quote .) }}
+{{- end }}
+{{- $match = printf "%s\napp.kubernetes.io/managed-by: %s" $match $root.Release.Service }}
 {{- $labels := dict }}
 {{- with $extra }}
 {{- $selector := fromYaml $match }}

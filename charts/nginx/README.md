@@ -78,7 +78,7 @@ Valem para todas as imagens e todos os pods do chart, inclusive o do `helm test`
 | `containerPort` | Porta em que o nginx escuta no container (porta nomeada `http`). A imagem escuta na 8080; mude só se a configuração em `/etc/nginx/conf.d` usar outro `listen`. | `8080` | `8081` |
 | `resources` | Requisições e limites de recursos para o pod do Nginx. | `{}` | `{requests: {cpu: 50m, memory: 64Mi}, limits: {memory: 128Mi}}` |
 | `podAnnotations` | Anotações a serem adicionadas aos pods do Nginx (aceitam `tpl`). | `{}` | `{example.org/release: "{{ .Release.Name }}"}` |
-| `podLabels` | Labels extras dos pods (aceitam `tpl`). Chaves iguais às de seleção (`app.kubernetes.io/name` e `instance`) são ignoradas, para o Deployment continuar achando os pods. | `{}` | `{team: geo}` |
+| `podLabels` | Labels extras dos pods (aceitam `tpl`). Os pods já recebem `app.kubernetes.io/name`, `instance`, `version` e `managed-by`; chaves iguais a essas são ignoradas, para o Deployment continuar achando os pods. | `{}` | `{team: geo}` |
 | `livenessProbe`, `readinessProbe` | Probes do container. Padrão: `httpGet` em `/` na porta `http`. Os campos informados substituem os do padrão; `httpGet` é combinado com o padrão (só `httpGet.path` mantém a porta); outro handler (`tcpSocket`, `exec`, `grpc`) substitui o padrão inteiro; `enabled: false` desliga. | `{}` | `readinessProbe: {httpGet: {path: /healthz}}` |
 | `startupProbe` | Probe de inicialização. Sem padrão: só é criada se tiver um handler. | `{}` | `{tcpSocket: {port: http}, failureThreshold: 30}` |
 
