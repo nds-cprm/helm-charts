@@ -76,13 +76,30 @@ Valem para todas as imagens e todos os pods do chart, inclusive o do `helm test`
 
 | Parâmetro | Descrição | Padrão | Exemplo |
 | :-- | :-- | :-- | :-- |
-| `replicaCount` | Número de réplicas. Com o H2 embutido ou PVCs `ReadWriteOnce`, use 1. | `1` | `2` |
+| `replicaCount` | Número de réplicas: `0` ou `1` (o render falha acima disso; ver [Escala e disponibilidade](#escala-e-disponibilidade)). | `1` | `0` |
+| `strategy` | Estratégia do Deployment. Vazio: `Recreate` quando `persistence.data` ou `persistence.index` estão habilitados; sem PVC, `RollingUpdate`. | `{}` | `{type: RollingUpdate}` |
 | `containerPort` | Porta em que o Tomcat escuta no container (porta nomeada `http`). | `8080` | `8080` |
 | `resources` | Requisições e limites de recursos do container. | `{}` | `{requests: {cpu: 500m, memory: 2560Mi}, limits: {memory: 3Gi}}` |
 | `podAnnotations` | Anotações dos pods (aceitam `tpl`). | `{}` | `{example.org/release: "{{ .Release.Name }}"}` |
 | `podLabels` | Labels extras dos pods (aceitam `tpl`). Os pods já recebem `app.kubernetes.io/name`, `instance`, `version` e `managed-by`; chaves iguais a essas são ignoradas, para o Deployment continuar achando os pods. | `{}` | `{team: geo}` |
-| `livenessProbe` | Probe de liveness. Padrão: `httpGet` em `/geonetwork` na porta `http`, `initialDelaySeconds: 60`, `timeoutSeconds: 5`, `periodSeconds: 10`. Os campos informados substituem os do padrão; `httpGet` é combinado com o padrão (só `httpGet.path` mantém a porta); outro handler (`tcpSocket`, `exec`, `grpc`) substitui o padrão inteiro; `enabled: false` desliga. | `{}` | `{initialDelaySeconds: 120}` |
-| `readinessProbe`, `startupProbe` | Sem padrão: só são criadas se tiverem um handler. O script `healthcheck` da imagem só responde OK quando o catálogo subiu e o banco responde. | `{}` | `readinessProbe: {exec: {command: [healthcheck]}, timeoutSeconds: 10}` |
+| `startupProbe`, `livenessProbe`, `readinessProbe` | Probes do container (padrões em [Probes](#probes)). Os campos informados substituem os do padrão; `httpGet` é combinado com o padrão (só `httpGet.path` mantém a porta); outro handler (`tcpSocket`, `exec`, `grpc`) substitui o padrão inteiro; `enabled: false` desliga. | `{}` | `startupProbe: {failureThreshold: 90}` |
+
+#### Probes
+
+| Probe | Padrão | Por quê |
+| :-- | :-- | :-- |
+| `startupProbe` | `httpGet` em `/geonetwork/images/logos/favicon.png` (porta `http`), `periodSeconds: 10`, `timeoutSeconds: 5`, `failureThreshold: 60` | Dá até 10 minutos para o primeiro início (com banco externo, o GeoNetwork cria as tabelas). Enquanto ela não passa, a liveness não roda. |
+| `livenessProbe` | o mesmo `httpGet`, `periodSeconds: 10`, `timeoutSeconds: 5`, `failureThreshold: 3` | Arquivo estático: responde enquanto o Tomcat e a webapp estão de pé, sem consultar o banco (um banco fora do ar não reinicia o pod) e sem criar sessão HTTP a cada chamada, como fariam `catalog.search` e `info?type=site`. |
+| `readinessProbe` | `exec` do script `healthcheck` da imagem, `periodSeconds: 15`, `timeoutSeconds: 10`, `failureThreshold: 3` | Só passa quando o GeoNetwork iniciou e o banco responde. O script confere o corpo de `srv/eng/info?type=site`, que devolve 200 com página de erro quando a aplicação falhou ao iniciar. Sem ela, o pod recebia tráfego antes de o catálogo subir. |
+
+O script `healthcheck` existe nas imagens publicadas a partir de dezembro de 2026. Com uma imagem anterior, troque a readiness por `httpGet`:
+
+```yaml
+readinessProbe:
+  httpGet:
+    path: /geonetwork/srv/eng/info?type=site
+    port: http
+```
 
 ### Segurança e ServiceAccount
 
@@ -145,7 +162,7 @@ Sem `database.enabled`, o GeoNetwork usa o H2 embutido, gravado no diretório de
 | :-- | :-- | :-- | :-- |
 | `database.enabled` | Usa um banco externo. | `false` | `true` |
 | `database.type` | `postgres` ou `postgis`. | `postgres` | `postgis` |
-| `database.host`, `database.port`, `database.name`, `database.username` | Conexão. `name` é obrigatório. | `""`, `"5432"`, `""`, `""` | `host: postgres.banco.svc` |
+| `database.host`, `database.port`, `database.name`, `database.username` | Conexão. Todos obrigatórios com `database.enabled` (o render falha sem eles: uma variável vazia anularia o padrão da imagem). | `""`, `"5432"`, `""`, `""` | `host: postgres.banco.svc` |
 | `database.password` | Senha (Secret criado pelo chart). Obrigatória sem `existingSecret`. | `""` | `troque-me` |
 | `database.existingSecret` | Secret já existente com a senha (aceita `tpl`). O chart não cria Secret. | `""` | `geonetwork-db` |
 | `database.existingSecretKeys.password` | Chave da senha no Secret existente. | `password` | `db-password` |
@@ -164,14 +181,13 @@ database:
 
 ### Escala e disponibilidade
 
+O GeoNetwork 3.10 roda com uma réplica só. O índice Lucene e as tarefas agendadas (harvesters, por exemplo) ficam em cada pod: mesmo com banco externo e volumes `ReadWriteMany`, várias réplicas ficariam com índices diferentes ou disputariam o lock do índice. Por isso o chart não tem HorizontalPodAutoscaler (o `autoscaling.*` da 0.2.x foi removido) e o render falha com `replicaCount` maior que 1.
+
+Com PVC, o Deployment usa `strategy: Recreate`: o pod antigo para antes de o novo subir. Um PVC `ReadWriteOnce` não monta em dois nós ao mesmo tempo, e o índice e o H2 ficam com lock do pod antigo, então um `RollingUpdate` travaria. A atualização tem uma parada curta, até a readiness do pod novo passar.
+
 | Parâmetro | Descrição | Padrão | Exemplo |
 | :-- | :-- | :-- | :-- |
-| `autoscaling.enabled` | Habilita o HorizontalPodAutoscaler. Exige banco externo e volumes compartilhados (`ReadWriteMany`). | `false` | `true` |
-| `autoscaling.minReplicas` | Número mínimo de réplicas. | `1` | `2` |
-| `autoscaling.maxReplicas` | Número máximo de réplicas. | `3` | `5` |
-| `autoscaling.targetCPUUtilizationPercentage` | Percentual alvo de CPU. | `80` | `70` |
-| `autoscaling.targetMemoryUtilizationPercentage` | Percentual alvo de memória (opcional). | — | `80` |
-| `pdb.enabled` | Cria um PodDisruptionBudget. | `false` | `true` |
+| `pdb.enabled` | Cria um PodDisruptionBudget. Com uma réplica, não evita a parada do catálogo no drain de um nó; serve para políticas do cluster que exigem PDB. | `false` | `true` |
 | `pdb.minAvailable` / `pdb.maxUnavailable` | Informe só um (número ou porcentagem). Sem nenhum, usa `maxUnavailable: 1`. `minAvailable` >= `replicaCount` é recusado, porque bloquearia o drain de nós. | `""` | `maxUnavailable: 1` |
 | `pdb.unhealthyPodEvictionPolicy` | `IfHealthyBudget` ou `AlwaysAllow`. | — | `AlwaysAllow` |
 

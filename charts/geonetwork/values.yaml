@@ -2,7 +2,16 @@
 # This is a YAML-formatted file.
 # Declare variables to be passed into your templates.
 
+# Número de réplicas: 0 ou 1. O GeoNetwork 3.10 não roda em cluster (índice
+# Lucene e tarefas agendadas, como os harvesters, são locais a cada pod), então
+# o render falha com mais de uma réplica. 0 para o catálogo sem desinstalar.
 replicaCount: 1
+
+# Estratégia do Deployment. Vazio: Recreate quando persistence.data ou
+# persistence.index estão habilitados (um PVC ReadWriteOnce não monta em dois
+# nós, e o índice e o H2 ficam com lock do pod antigo); sem PVC, RollingUpdate.
+strategy: {}
+#   type: RollingUpdate
 
 global:
   # Registry que substitui o de todas as imagens do chart (mirror, proxy cache,
@@ -129,26 +138,27 @@ extraContainers: []
 # - name: log-shipper
 #   image: docker.io/fluent/fluent-bit:4.0.3
 
-# Probes do container. Padrão: liveness com GET /geonetwork na porta http
-# (initialDelaySeconds 60, timeoutSeconds 5, periodSeconds 10).
+# Probes do container. Padrões:
+#   startupProbe:   GET /geonetwork/images/logos/favicon.png na porta http,
+#                   periodSeconds 10, failureThreshold 60 (até 10 min no primeiro início)
+#   livenessProbe:  o mesmo GET, periodSeconds 10, failureThreshold 3
+#   readinessProbe: exec "healthcheck" (script da imagem; só passa quando o
+#                   catálogo iniciou e o banco responde), periodSeconds 15,
+#                   timeoutSeconds 10
+# A startup e a liveness usam um arquivo estático: não dependem do banco (um
+# banco fora do ar não reinicia o pod) e não criam sessão HTTP a cada chamada.
 # Os campos informados substituem os do padrão, chave a chave; httpGet também
 # (só httpGet.path troca o caminho e mantém a porta). Outro handler (tcpSocket,
 # exec ou grpc) substitui o padrão inteiro. enabled: false desliga a probe.
 livenessProbe: {}
-#   initialDelaySeconds: 120
-# Sem padrão: só é criada se tiver um handler. A imagem traz o script
-# "healthcheck", que só responde OK quando o catálogo subiu e o banco responde.
+#   failureThreshold: 6
 readinessProbe: {}
-#   exec:
-#     command: [healthcheck]
-#   periodSeconds: 15
-#   timeoutSeconds: 10
-startupProbe: {}
+# Imagem sem o script healthcheck (builds publicados antes de dezembro de 2026):
 #   httpGet:
-#     path: /geonetwork
+#     path: /geonetwork/srv/eng/info?type=site
 #     port: http
-#   failureThreshold: 30
-#   periodSeconds: 10
+startupProbe: {}
+#   failureThreshold: 90    # banco grande ou nó lento
 
 # Porta em que o Tomcat escuta dentro do container (porta nomeada "http").
 containerPort: 8080
@@ -235,17 +245,12 @@ resources: {}
   #   cpu: 500m
   #   memory: 2560Mi
 
-autoscaling:
-  enabled: false
-  minReplicas: 1
-  maxReplicas: 3
-  targetCPUUtilizationPercentage: 80
-  # targetMemoryUtilizationPercentage: 80
-
 # PodDisruptionBudget: limita quantos pods podem ser removidos ao mesmo tempo
 # em operações voluntárias (drain de nós, upgrade do cluster).
 # Informe só um de minAvailable ou maxUnavailable (número ou porcentagem).
-# Sem nenhum dos dois: maxUnavailable: 1.
+# Sem nenhum dos dois: maxUnavailable: 1. Com uma réplica só, o PDB não evita
+# a parada do catálogo no drain (minAvailable: 1 seria recusado, porque
+# bloquearia o drain); serve para políticas do cluster que exigem um PDB.
 pdb:
   enabled: false
   minAvailable: ""
@@ -259,7 +264,8 @@ tolerations: []
 affinity: {}
 
 # Banco de dados. Com enabled: false, o GeoNetwork usa o H2 embutido, gravado no
-# diretório de dados.
+# diretório de dados. Com enabled: true, host, port, name e username são
+# obrigatórios (o render falha sem eles).
 database:
   enabled: false
   type: postgres  # postgres ou postgis

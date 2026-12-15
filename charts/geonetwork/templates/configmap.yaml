@@ -9,11 +9,15 @@ data:
   GEONETWORK_LUCENE_DIR: {{ .Values.persistence.index.mountPath | quote }}
   {{- with .Values.database }}
   {{- if .enabled }}
+  {{- /* variável vazia anula o padrão do placeholder do Spring na imagem: tudo é obrigatório */}}
+  {{- if not (has .type (list "postgres" "postgis")) }}
+  {{- fail (printf "database.type: use postgres ou postgis, recebido %q" (toString .type)) }}
+  {{- end }}
   GEONETWORK_DB_TYPE: {{ .type | quote }}
-  GEONETWORK_DB_HOST: {{ .host | quote }}
-  GEONETWORK_DB_PORT: {{ .port | quote }}
-  GEONETWORK_DB_DATABASE: {{ .name | quote }}
-  GEONETWORK_DB_USERNAME: {{ .username | quote }}
+  GEONETWORK_DB_HOST: {{ required "database.host é obrigatório com database.enabled" .host | quote }}
+  GEONETWORK_DB_PORT: {{ required "database.port é obrigatório com database.enabled" .port | toString | quote }}
+  GEONETWORK_DB_DATABASE: {{ required "database.name é obrigatório com database.enabled" .name | quote }}
+  GEONETWORK_DB_USERNAME: {{ required "database.username é obrigatório com database.enabled" .username | quote }}
   {{- else }}
   GEONETWORK_DB_TYPE: "h2"
   {{- end }}

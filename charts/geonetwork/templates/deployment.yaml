@@ -5,9 +5,15 @@ metadata:
   name: {{ include "common.names.fullname" . }}
   labels:
     {{- include "common.labels.standard" . | nindent 4 }}
+{{- /* O GeoNetwork 3.x não roda em cluster: índice Lucene e tarefas agendadas são locais ao pod */}}
+{{- if gt (int .Values.replicaCount) 1 }}
+{{- fail (printf "replicaCount: o GeoNetwork 3.10 só roda com uma réplica (0 ou 1), recebido %v" .Values.replicaCount) }}
+{{- end }}
 spec:
-  {{- if not .Values.autoscaling.enabled }}
-  replicas: {{ .Values.replicaCount }}
+  replicas: {{ int .Values.replicaCount }}
+  {{- with (include "geonetwork.strategy" .) }}
+  strategy:
+    {{- . | nindent 4 }}
   {{- end }}
   selector:
     matchLabels:

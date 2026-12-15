@@ -29,15 +29,52 @@ Mantidos como API pública, para charts que usem o geonetwork como subchart.
 
 {{/*
 Probes padrão do geonetwork (combinadas com os values por common.container.probes).
+- startup e liveness: arquivo estático da webapp. Responde quando o Tomcat e o
+  contexto /geonetwork subiram, sem consultar o banco e sem criar sessão HTTP
+  (catalog.search e info?type=site criam uma JSESSIONID a cada chamada). A
+  startup dá até 10 min para o primeiro início (criação do banco).
+- readiness: script healthcheck da imagem. Só passa quando o GeoNetwork (Jeeves)
+  iniciou e o banco responde; confere o corpo de srv/eng/info?type=site, que
+  devolve 200 com página de erro quando a aplicação falhou.
 */}}
 {{- define "geonetwork.probes.defaults" -}}
+startupProbe:
+  httpGet:
+    path: /geonetwork/images/logos/favicon.png
+    port: http
+  periodSeconds: 10
+  timeoutSeconds: 5
+  successThreshold: 1
+  failureThreshold: 60
 livenessProbe:
   httpGet:
-    path: /geonetwork
+    path: /geonetwork/images/logos/favicon.png
     port: http
-  initialDelaySeconds: 60
-  timeoutSeconds: 5
   periodSeconds: 10
+  timeoutSeconds: 5
   successThreshold: 1
   failureThreshold: 3
+readinessProbe:
+  exec:
+    command:
+      - healthcheck
+  periodSeconds: 15
+  timeoutSeconds: 10
+  successThreshold: 1
+  failureThreshold: 3
+{{- end }}
+
+{{/*
+Estratégia do Deployment. Sem o value "strategy", usa Recreate quando há PVC
+(o RollingUpdate travaria: um PVC ReadWriteOnce não monta em outro nó, e o
+índice Lucene e o H2 ficam com lock do pod antigo). Sem PVC, omite o campo
+(RollingUpdate do Kubernetes).
+*/}}
+{{- define "geonetwork.strategy" -}}
+{{- $p := .Values.persistence }}
+{{- if .Values.strategy }}
+{{- toYaml .Values.strategy }}
+{{- else if or $p.data.enabled $p.index.enabled }}
+type: Recreate
+{{- end }}
 {{- end }}

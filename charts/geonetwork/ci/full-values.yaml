@@ -1,4 +1,4 @@
-replicaCount: 2
+replicaCount: 1
 imagePullSecrets:
   - name: regcred
 serviceAccount:
@@ -45,12 +45,6 @@ resources:
     memory: 2560Mi
   limits:
     memory: 3Gi
-autoscaling:
-  enabled: true
-  minReplicas: 1
-  maxReplicas: 3
-  targetCPUUtilizationPercentage: 80
-  targetMemoryUtilizationPercentage: 80
 extraHosts:
   - ip: 10.0.0.10
     hostnames: [db.example.org]
@@ -109,19 +103,15 @@ extraContainers:
     command: ["sh", "-c", "sleep infinity"]
     securityContext:
       runAsUser: 65534
+# combina com o padrão (mesmo handler) e troca o handler (readiness)
 livenessProbe:
-  initialDelaySeconds: 120
+  failureThreshold: 6
 readinessProbe:
-  exec:
-    command: [healthcheck]
-  periodSeconds: 15
-  timeoutSeconds: 10
-startupProbe:
   httpGet:
-    path: /geonetwork
+    path: /geonetwork/srv/eng/info?type=site
     port: http
-  failureThreshold: 30
-  periodSeconds: 10
+startupProbe:
+  failureThreshold: 90
 pdb:
   enabled: true
   maxUnavailable: 1
