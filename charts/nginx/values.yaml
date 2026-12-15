@@ -47,6 +47,11 @@ automountServiceAccountToken: false
 
 podAnnotations: {}
 
+# Labels extras dos pods (aceitam tpl). Não substituem os labels de seleção
+# (app.kubernetes.io/name e instance): chaves iguais são ignoradas.
+podLabels: {}
+#   example.org/team: geo
+
 # securityContext do pod. Combinado com os defaults da biblioteca common:
 #   runAsNonRoot: true
 #   seccompProfile: {type: RuntimeDefault}

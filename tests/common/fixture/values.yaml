@@ -11,6 +11,7 @@ serviceAccount:
   name: ""
   annotations: {}
 podAnnotations: {}
+podLabels: {}
 podSecurityContext: {}
 securityContext: {}
 service:

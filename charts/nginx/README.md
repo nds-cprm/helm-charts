@@ -54,6 +54,7 @@ A tabela abaixo lista os parâmetros configuráveis do chart Nginx e seus valore
 | `serviceAccount.name`         | Nome da ServiceAccount a ser usada (se não criado automaticamente).         | `""`                   |
 | `automountServiceAccountToken` | Monta o token da ServiceAccount no pod. O nginx não chama a API do Kubernetes. | `false` |
 | `podAnnotations`              | Anotações a serem adicionadas aos pods do Nginx (aceitam `tpl`, ex.: `"{{ .Release.Name }}"`).                           | `{}`                   |
+| `podLabels`                   | Labels extras dos pods (aceitam `tpl`). Chaves iguais às de seleção (`app.kubernetes.io/name` e `instance`) são ignoradas, para o Deployment continuar achando os pods. | `{}` |
 | `podSecurityContext`          | securityContext do pod. Combinado com os defaults `runAsNonRoot: true`, `seccompProfile: RuntimeDefault` e `fsGroupChangePolicy: OnRootMismatch`. | `{}` |
 | `securityContext`             | securityContext do container. Combinado com os defaults `allowPrivilegeEscalation: false` e `capabilities.drop: [ALL]`. | `{}` |
 | `global.openshift.adaptSecurityContext` | `auto`, `force` ou `disabled`. Em OpenShift/OKD, remove `runAsUser`, `runAsGroup`, `fsGroup` e `seLinuxOptions`, que a SCC atribui. | `auto` |

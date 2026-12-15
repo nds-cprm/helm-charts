@@ -43,3 +43,41 @@ appVersion original.
 {{- $v = regexReplaceAll "^[^A-Za-z0-9]+" $v "" }}
 {{- regexReplaceAll "[^A-Za-z0-9]+$" $v "" }}
 {{- end }}
+
+{{/*
+Labels do template do Pod: os de seleção (common.labels.matchLabels), na mesma
+ordem, seguidos dos labels extras de <values>.podLabels.
+  - podLabels não sobrescreve labels de seleção: chaves iguais às do selector
+    são descartadas (senão o Deployment/StatefulSet não acharia os pods);
+  - os valores passam por "tpl" e viram string (label só aceita string).
+Parâmetro opcional (dict): podLabels, que substitui o value.
+
+  template:
+    metadata:
+      labels:
+        {{- include "common.labels.pod" . | nindent 8 }}
+*/}}
+{{- define "common.labels.pod" -}}
+{{- $root := . }}{{- $values := dict }}{{- $extra := dict }}
+{{- if hasKey . "context" }}
+{{- $root = .context }}
+{{- $values = get . "values" | default $root.Values }}
+{{- $extra = get . "podLabels" | default $values.podLabels }}
+{{- else }}
+{{- $extra = .Values.podLabels }}
+{{- end }}
+{{- $match := include "common.labels.matchLabels" . }}
+{{- $labels := dict }}
+{{- with $extra }}
+{{- $selector := fromYaml $match }}
+{{- range $k, $v := (fromYaml (include "common.tplvalues.render" (dict "value" . "context" $root))) }}
+{{- if not (hasKey $selector $k) }}
+{{- $_ := set $labels $k (toString $v) }}
+{{- end }}
+{{- end }}
+{{- end }}
+{{- $match }}
+{{- with $labels }}
+{{ toYaml . }}
+{{- end }}
+{{- end }}

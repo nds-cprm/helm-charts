@@ -32,6 +32,7 @@ Todo helper aceita:
 | `common.labels.standard` | labels padrão do Helm |
 | `common.labels.version` | valor do label `app.kubernetes.io/version` (o `appVersion` ajustado às regras de label: `+` e caracteres inválidos viram `_`, até 63 caracteres) |
 | `common.labels.matchLabels` | labels de seleção (**imutáveis** em Deployment/StatefulSet) |
+| `common.labels.pod` | labels do template do Pod: os de seleção mais `podLabels` (com `tpl`, valores convertidos para string); chaves iguais às de seleção são descartadas; parâmetro `podLabels` substitui o value |
 | `common.images.image` | `[registry/]repository(:tag\|@digest)`; a tag padrão é o `appVersion`; falha com mensagem clara (citando o componente) sem `image.repository`. Use aspas em tags numéricas (`tag: "1.30"`): sem aspas o YAML lê `1.3` |
 | `common.pod.imagePullSecrets` | bloco `imagePullSecrets`: junta os do chart ou componente com `global.imagePullSecrets`, sem repetir; aceita nomes ou objetos `{name}`; nomes com `tpl` |
 | `common.pod.automountServiceAccountToken` | linha `automountServiceAccountToken` do Pod a partir do value de mesmo nome; padrão `false`; em componente, cai para o value da raiz; parâmetro `automount` substitui |

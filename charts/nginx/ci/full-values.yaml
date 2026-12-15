@@ -3,6 +3,9 @@ imagePullSecrets:
   - name: registry-cred
 podAnnotations:
   example.com/annotation: "true"
+podLabels:
+  example.com/team: geo
+  example.com/release: "{{ .Release.Name }}"
 serviceAccount:
   create: true
   annotations:

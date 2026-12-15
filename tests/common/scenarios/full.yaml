@@ -16,6 +16,12 @@ serviceAccount:
 automountServiceAccountToken: true
 podAnnotations:
   example.org/note: "true"
+# podLabels: tpl, número vira string, e a chave do selector é descartada
+podLabels:
+  example.org/team: geo
+  example.org/release: "{{ .Release.Name }}"
+  example.org/tier: 1
+  app.kubernetes.io/name: outro
 podSecurityContext:
   fsGroup: 2000
   runAsUser: 1000
@@ -94,6 +100,9 @@ config:
 worker:
   enabled: true
   replicaCount: 3
+  podLabels:
+    example.org/role: worker
+    app.kubernetes.io/component: outro
   podSecurityContext:
     runAsUser: 1001
   autoscaling:

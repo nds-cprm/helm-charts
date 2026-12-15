@@ -207,6 +207,9 @@ spec:
       labels:
         app.kubernetes.io/name: fixture
         app.kubernetes.io/instance: ci
+        example.org/release: ci
+        example.org/team: geo
+        example.org/tier: "1"
     spec:
       imagePullSecrets:
         - name: plain-secret
@@ -369,6 +372,7 @@ spec:
         app.kubernetes.io/name: fixture
         app.kubernetes.io/instance: ci
         app.kubernetes.io/component: worker
+        example.org/role: worker
     spec:
       automountServiceAccountToken: true
       securityContext:

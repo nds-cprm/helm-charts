@@ -18,7 +18,7 @@ spec:
   template:
     metadata:
       labels:
-        {{- include "common.labels.matchLabels" $w | nindent 8 }}
+        {{- include "common.labels.pod" $w | nindent 8 }}
     spec:
       {{ include "common.pod.automountServiceAccountToken" $w }}
       securityContext:
