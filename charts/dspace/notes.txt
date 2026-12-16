@@ -1,0 +1,3 @@
+- Adicionar config.(prod,dev).yml como configmap
+- adicionar local.cfg como secret
+- 

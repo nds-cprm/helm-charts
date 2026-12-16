@@ -1,98 +1,33 @@
-{{- if and .Values.ingress.className (not (semverCompare ">=1.18-0" .Capabilities.KubeVersion.GitVersion)) }}
-  {{- if not (hasKey .Values.ingress.annotations "kubernetes.io/ingress.class") }}
-  {{- $_ := set .Values.ingress.annotations "kubernetes.io/ingress.class" .Values.ingress.className}}
-  {{- end }}
+{{- /*
+Regras calculadas a partir de config.*: a interface (ui.path) vai para o
+Service do frontend e a API (server.path) para o do backend. Hosts iguais
+ficam numa regra só, com os dois caminhos.
+*/}}
+{{- if .Values.ingress.enabled }}
+{{- $c := .Values.config }}
+{{- $uiHost := include "dspace.uiHost" . }}
+{{- $serverHost := include "dspace.serverHost" . }}
+{{- $ui := dict "path" $c.ui.path "serviceName" (include "dspace.frontendFullname" .) "servicePort" "http" }}
+{{- $server := dict "path" $c.server.path "serviceName" (include "dspace.backendFullname" .) "servicePort" "http" }}
+{{- $hosts := list }}
+{{- if eq $uiHost $serverHost }}
+{{- $hosts = append $hosts (dict "host" $uiHost "paths" (list $server $ui)) }}
+{{- else }}
+{{- $hosts = append $hosts (dict "host" $uiHost "paths" (list $ui)) }}
+{{- $hosts = append $hosts (dict "host" $serverHost "paths" (list $server)) }}
 {{- end }}
-{{- if semverCompare ">=1.19-0" .Capabilities.KubeVersion.GitVersion -}}
-apiVersion: networking.k8s.io/v1
-{{- else if semverCompare ">=1.14-0" .Capabilities.KubeVersion.GitVersion -}}
-apiVersion: networking.k8s.io/v1beta1
-{{- else -}}
-apiVersion: extensions/v1beta1
+{{- /* um item de tls por Secret, com os hosts que o usam */}}
+{{- $bySecret := dict }}
+{{- range $pair := list (list $c.ui.tlsSecretName $uiHost) (list $c.server.tlsSecretName $serverHost) }}
+{{- $secret := index $pair 0 }}
+{{- if $secret }}
+{{- $_ := set $bySecret $secret (append (get $bySecret $secret | default list) (index $pair 1) | uniq) }}
 {{- end }}
-kind: Ingress
-metadata:
-  name: {{ include "dspace.fullname" . }}
-  labels:
-    {{- include "dspace.labels" . | nindent 4 }}
-  {{- with .Values.ingress.annotations }}
-  annotations:
-    {{- toYaml . | nindent 4 }}
-  {{- end }}
-spec:
-  {{- if and .Values.ingress.className (semverCompare ">=1.18-0" .Capabilities.KubeVersion.GitVersion) }}
-  ingressClassName: {{ .Values.ingress.className }}
-  {{- end }}
-  tls:
-    {{- with .Values.config }}    
-    {{- if .server.tlsSecretName }}
-    - secretName: {{ .server.tlsSecretName }}
-      hosts:
-        - {{ .server.host }}
-    {{- end }}
-    {{- if not (eq .server.tlsSecretName .ui.tlsSecretName) -}}
-    {{- if .ui.tlsSecretName }}
-    - secretName: {{ .ui.tlsSecretName }}
-      hosts:
-        - {{ .ui.host }}
-    {{- end -}}
-    {{- end -}}
-    {{- end }}
-  rules:
-    {{- $frontFullName := (include "dspace.frontendFullname" .) -}}
-    {{- $backfullName := (include "dspace.backendFullname" .) -}}
-    {{- with .Values.config }}
-    {{- $hostIsEqual := (eq .ui.host .server.host) }}
-    - host: {{ .ui.host | quote }}
-      http:
-        paths:
-          - path: {{ .ui.path }}
-            {{- if (semverCompare ">=1.18-0" $.Capabilities.KubeVersion.GitVersion) }}
-            pathType: ImplementationSpecific
-            {{- end }}
-            backend:
-              {{- if semverCompare ">=1.19-0" $.Capabilities.KubeVersion.GitVersion }}
-              service:
-                name: {{ $frontFullName }}
-                port:
-                  number: 4000
-              {{- else }}
-              serviceName: {{ $frontFullName }}
-              servicePort: 4000
-              {{- end }}
-          {{- if $hostIsEqual }}
-          - path: {{ .server.path }}
-            {{- if (semverCompare ">=1.18-0" $.Capabilities.KubeVersion.GitVersion) }}
-            pathType: ImplementationSpecific
-            {{- end }}
-            backend:
-              {{- if semverCompare ">=1.19-0" $.Capabilities.KubeVersion.GitVersion }}
-              service:
-                name: {{ $backfullName }}
-                port:
-                  number: 8080
-              {{- else }}
-              serviceName: {{ $backfullName }}
-              servicePort: 8080
-              {{- end }}
-          {{ end }}
-    {{- if not $hostIsEqual }}
-    - host: {{ .server.host | quote }}
-      http:
-        paths:
-          - path: {{ .server.path }}
-            {{- if (semverCompare ">=1.18-0" $.Capabilities.KubeVersion.GitVersion) }}
-            pathType: ImplementationSpecific
-            {{- end }}
-            backend:
-              {{- if semverCompare ">=1.19-0" $.Capabilities.KubeVersion.GitVersion }}
-              service:
-                name: {{ $backfullName }}
-                port:
-                  number: 8080
-              {{- else }}
-              serviceName: {{ $backfullName }}
-              servicePort: 8080
-              {{- end }}
-    {{- end }}
-    {{- end }}
+{{- end }}
+{{- $tls := list }}
+{{- range $secret := keys $bySecret | sortAlpha }}
+{{- $tls = append $tls (dict "secretName" $secret "hosts" (get $bySecret $secret)) }}
+{{- end }}
+{{- $ing := merge (dict "hosts" $hosts "tls" $tls) (deepCopy .Values.ingress) }}
+{{- include "common.ingress" (dict "context" $ "values" (dict "ingress" $ing)) }}
+{{- end }}

@@ -1,0 +1,7 @@
+{{- include "common.testConnection" (dict "context" $ "component" "backend" "values" .Values.backend "path" (printf "%s/api" (.Values.config.server.path | trimSuffix "/"))) }}
+---
+{{ include "common.testConnection" (dict "context" $ "component" "frontend" "values" .Values.frontend "path" (printf "%s/assets/images/favicon.ico" (.Values.config.ui.path | trimSuffix "/"))) }}
+{{- if .Values.solr.enabled }}
+---
+{{ include "common.testConnection" (dict "context" $ "component" "solr" "values" .Values.solr "path" "/solr/search/admin/ping") }}
+{{- end }}

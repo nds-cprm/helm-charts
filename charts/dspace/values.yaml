@@ -1,6 +1,33 @@
 # Default values for dspace.
-# This is a YAML-formatted file.
-# Declare variables to be passed into your templates.
+#
+# Três componentes: backend (API REST, Spring Boot), frontend (interface
+# Angular com SSR) e solr (busca e estatísticas). O banco PostgreSQL é externo:
+# para testes, use o chart "postgresql" deste repositório (ver o README).
+
+global:
+  # Registry que substitui o de todas as imagens do chart (mirror, proxy cache,
+  # registry interno do OpenShift). Ex.: harbor.example.org/dockerhub
+  # Vale também para o busybox do helm test e das esperas; não altera
+  # extraContainers.
+  imageRegistry: ""
+  # Segredos de pull usados por todos os pods do chart (inclusive o helm test),
+  # somados aos imagePullSecrets da raiz e de cada componente.
+  imagePullSecrets: []
+  openshift:
+    # Adapta o securityContext ao OpenShift/OKD, removendo runAsUser, runAsGroup,
+    # fsGroup e seLinuxOptions (a SCC restricted-v2 atribui esses valores).
+    #   auto: detecta pela API security.openshift.io/v1 (padrão)
+    #   force: sempre adapta (útil com "helm template" ou Argo CD)
+    #   disabled: nunca adapta
+    adaptSecurityContext: auto
+
+nameOverride: ""
+fullnameOverride: ""
+
+# Segredos de pull de todos os componentes (cada componente pode definir os
+# próprios em <componente>.imagePullSecrets, que substituem estes).
+imagePullSecrets: []
+
 serviceAccount:
   # Specifies whether a service account should be created
   create: true
@@ -10,161 +37,281 @@ serviceAccount:
   # If not set and create is true, a name is generated using the fullname template
   name: ""
 
-ingress:
-  className: ""
-  host: ""
-  annotations: {}
-    # kubernetes.io/ingress.class: nginx
-    # kubernetes.io/tls-acme: "true"
+# Monta o token da ServiceAccount nos pods (cada componente pode sobrescrever).
+# O DSpace não chama a API do Kubernetes.
+automountServiceAccountToken: false
 
+# Endereços públicos e nome do repositório. Viram dspace.server.url,
+# dspace.ui.url e dspace.name no backend, as variáveis DSPACE_REST_* e
+# DSPACE_UI_* no frontend e as regras do Ingress.
 config:
-  name: 'DSpace Started with Helm'
-  dir: /dspace
+  name: "DSpace Started with Helm"
+  # URLs com https. Também ligado quando há tlsSecretName em server ou ui. Use
+  # com TLS terminado fora do Ingress (ex.: Route edge do OpenShift).
+  https: false
+  # Faixas de IP de proxies confiáveis (proxies.trusted.ipranges), ex.:
+  # "10.128.0.0/14" (rede de pods do OpenShift).
   proxiesTrustedIPRanges: ""
-  # TODO: set https based on tls secret
-  # https://wiki.lyrasis.org/display/DSDOC7x/Installing+DSpace#InstallingDSpace-InstallingtheBackend(ServerAPI)
-  # https://wiki.lyrasis.org/display/DSDOC7x/Installing+DSpace#InstallingDSpace-InstallingtheFrontend(UserInterface)
   server:
+    # Host público da API (aceita tpl). Vazio: o mesmo de ui.host.
     host: ""
-    port: 80
+    # Porta pública da API (DSPACE_REST_PORT). Vazio: 443 com https, 80 sem.
+    port: ""
     path: /server
+    # Secret TLS do host da API no Ingress.
     tlsSecretName: ""
   ui:
-    host: ""
+    # Host público da interface (aceita tpl). Troque pelo host real.
+    host: dspace.local
     path: /
     tlsSecretName: ""
+    # Conteúdo do config.yml da interface (montado em /app/config/config.yml).
+    # Vazio: o config.yml da imagem.
     configFile: ""
-  db:
-    external: false
-    host: ""
-    port: 5432
-    dbName: dspace
-    username: dspace
-    password: dspace
-  jvm:
-    CATALINA_OPTS: "-Djava.net.preferIPv4Stack=true -Djava.net.preferIPv4Addresses=true"
-  solr:
-    external: false
-    server: ""
-  # proxiesTrustedIPRanges: '172.23.0'
 
-services:
-  backend:
-    replicaCount: 1
-    autoscaling:
-      enabled: false
-      minReplicas: 1
-      maxReplicas: 3
-      targetCPUUtilizationPercentage: 80
-      # targetMemoryUtilizationPercentage: 80
-    podAnnotations: {}
-    imagePullSecrets: []
-    image:
-      repository: docker.io/dspace/dspace
-      pullPolicy: IfNotPresent
-      # Overrides the image tag whose default is the chart appVersion.
-      tag: ""
-    podSecurityContext: {}
-      # fsGroup: 2000
-    securityContext: {}
-      # capabilities:
-      #   drop:
-      #   - ALL
-      # readOnlyRootFilesystem: true
-      # runAsNonRoot: true
-      # runAsUser: 0
-    resources: {}
-      # limits:
-      #   cpu: 100m
-      #   memory: 128Mi
-      # requests:
-      #   cpu: 100m
-      #   memory: 128Mi
-    nodeSelector: {}
-    tolerations: []
-    affinity: {}
-    extraHosts: []
-      # - ip: 127.0.0.1
-      #   hostnames:
-      #     - localhost.localdomain
-      #     - localhost
-    pvc:
-      assetstore:
-        enabled: true
-        keep: true
-        className: ""
-        size: 1Gi
-        accessMode: ReadWriteOnce
-      config:
-        enabled: true
-        keep: true
-        className: ""
-        size: 1Gi
-        accessMode: ReadWriteOnce    
+# Banco PostgreSQL (externo; precisa da extensão pgcrypto). Os padrões casam
+# com o chart "postgresql" deste repositório instalado com o mesmo nome de
+# release e auth.username/auth.database "dspace":
+#   helm install <release> charts/postgresql --set auth.username=dspace --set auth.database=dspace ...
+database:
+  host: "{{ .Release.Name }}-postgresql"
+  port: 5432
+  name: dspace
+  username: dspace
+  # Senha, gravada no Secret <fullname>-backend-db. Só vale com
+  # existingSecret vazio.
+  password: ""
+  # Secret já existente com a senha (aceita tpl). Padrão: o Secret do chart
+  # "postgresql". Para usar password, deixe vazio ("").
+  existingSecret: "{{ .Release.Name }}-postgresql"
+  # Chave da senha no Secret existente, se não for "password".
+  existingSecretKeys: {}
+  #   password: db-password
 
-  frontend:
-    replicaCount: 1
-    autoscaling:
-      enabled: false
-      minReplicas: 1
-      maxReplicas: 3
-      targetCPUUtilizationPercentage: 80
-      # targetMemoryUtilizationPercentage: 80
-    podAnnotations: {}
-    imagePullSecrets: []
-    image:
-      repository: docker.io/dspace/dspace-angular
-      pullPolicy: IfNotPresent
-      # Overrides the image tag whose default is the chart appVersion.
-      tag: ""
-    podSecurityContext: {}
-      # fsGroup: 2000
-    securityContext: {}
-      # capabilities:
-      #   drop:
-      #   - ALL
-      # readOnlyRootFilesystem: true
-      # runAsNonRoot: true
-      # runAsUser: 0
-    resources: {}
-      # limits:
-      #   cpu: 100m
-      #   memory: 128Mi
-      # requests:
-      #   cpu: 100m
-      #   memory: 128Mi
-    nodeSelector: {}
-    tolerations: []
-    affinity: {}
+# Ingress com as regras da interface e da API (hosts e caminhos de config.*).
+# Hosts iguais: uma regra com os dois caminhos.
+ingress:
+  enabled: false
+  # IngressClass do controlador (ex.: nginx, ou openshift-default no OpenShift).
+  className: ""
+  annotations: {}
+    # nginx.ingress.kubernetes.io/proxy-body-size: 512m
 
-  db:
-    image:
-      repository: docker.io/dspace/dspace-postgres-pgcrypto
-      pullPolicy: IfNotPresent
-      tag: ""
-    pvc:
-      # className: ""
-      size: 5Gi
-      mountPoint: /pgdata
-    securityContext:
-      runAsUser: 0  
-    imagePullSecrets: []
+backend:
+  replicaCount: 1
+  # Estratégia do Deployment (vazio: RollingUpdate do Kubernetes). Com o
+  # assetstore em ReadWriteOnce, use Recreate: o pod novo não monta o volume
+  # num nó diferente enquanto o antigo existir.
+  strategy: {}
+  #   type: Recreate
+  image:
+    # Imagem não-root (nds-cprm/dspace-angular, docker/backend/Dockerfile):
+    # a oficial docker.io/dspace/dspace roda como root.
+    repository: docker.io/ndscprm/dspace
+    pullPolicy: IfNotPresent
+    # Padrão: <appVersion>-nonroot (dspace-8.1-nonroot). Sempre entre aspas.
+    tag: ""
+  imagePullSecrets: []
+  # Opções da JVM do servidor (JDK_JAVA_OPTIONS). Ajuste o heap junto com
+  # resources.limits.memory.
+  jvmOptions: "-Xmx2000m -Djava.net.preferIPv4Stack=true -Djava.net.preferIPv4Addresses=true"
+  podAnnotations: {}
+  podLabels: {}
+  # A imagem roda como 1000:0 e funciona com UID arbitrário e grupo 0. O
+  # runtime pode ignorar o grupo do USER da imagem (o Docker do minikube usa o
+  # do /etc/passwd, 1000, e o DSpace não executa): por isso o padrão declara
+  # UID e grupo. fsGroup 0: volumes novos graváveis pelo grupo. No OpenShift
+  # a adaptação remove os três (a SCC atribui UID, grupo 0 e fsGroup).
+  podSecurityContext:
+    runAsUser: 1000
+    runAsGroup: 0
+    fsGroup: 0
+  securityContext: {}
+  resources: {}
+    # requests:
+    #   cpu: 500m
+    #   memory: 2560Mi
+    # limits:
+    #   memory: 3Gi
+  containerPort: 8080
+  service:
+    type: ClusterIP
+    port: 8080
+  # Probes padrão: startup e liveness em <config.server.path>/api; readiness em
+  # <config.server.path>/api/core/sites (falha com o banco fora do ar).
+  livenessProbe: {}
+  readinessProbe: {}
+  startupProbe: {}
+  autoscaling:
+    enabled: false
+    minReplicas: 1
+    maxReplicas: 3
+    targetCPUUtilizationPercentage: 80
+    # targetMemoryUtilizationPercentage: 80
+  pdb:
+    enabled: false
+    minAvailable: ""
+    maxUnavailable: ""
+  # Espera o banco responder (TCP) antes da migração.
+  waitForDatabase:
+    enabled: true
+    timeout: 300
+  # Volumes do backend. Os nomes dos PVCs (<fullname>-backend-assetstore e
+  # <fullname>-backend-config) são os mesmos da 0.x.
+  # storageClass: "" usa a classe padrão do cluster; "-" gera
+  # storageClassName: "" (o comportamento de className: "" na 0.x).
+  persistence:
+    # Arquivos depositados (/dspace/assetstore). Mais de uma réplica precisa
+    # de ReadWriteMany.
+    assetstore:
+      enabled: true
+      existingClaim: ""
+      storageClass: ""
+      accessModes:
+        - ReadWriteOnce
+      size: 1Gi
+      volumeName: ""
+      annotations: {}
+      labels: {}
+      keep: true
+      emptyDir: {}
+    # Configuração (/dspace/config). Com enabled: false, usa a config da imagem.
+    config:
+      enabled: true
+      # Copia a config da imagem para o volume a cada início (init container
+      # copy-config): só arquivos que não existem ou são mais antigos no
+      # volume; as edições feitas no volume são mantidas. false: o volume já
+      # tem a config e o init container não roda.
+      copyFromImage: true
+      existingClaim: ""
+      storageClass: ""
+      accessModes:
+        - ReadWriteOnce
+      size: 1Gi
+      volumeName: ""
+      annotations: {}
+      labels: {}
+      keep: true
+      emptyDir: {}
+  extraHosts: []
+  extraEnv: []
+  extraEnvFrom: []
+  extraVolumes: []
+  extraVolumeMounts: []
+  extraInitContainers: []
+  extraContainers: []
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
 
-  solr:
-    image:
-      repository: docker.io/dspace/dspace-solr
-      pullPolicy: IfNotPresent
-      tag: ""
-    securityContext: 
-      # capabilities:
-      #   drop:
-      #   - ALL
-      # readOnlyRootFilesystem: true
-      # runAsNonRoot: true
-      runAsUser: 8983
-    podSecurityContext:
-      fsGroup: 8983
-    pvc:
-      # className: ""
-      size: 1Gi  
-    imagePullSecrets: []
+frontend:
+  replicaCount: 1
+  image:
+    # A imagem oficial só funciona com o UID 1000 (usuário node): com UID
+    # arbitrário (OpenShift), use uma imagem construída com o Dockerfile.dist
+    # não-root do nds-cprm/dspace-angular.
+    repository: docker.io/dspace/dspace-angular
+    pullPolicy: IfNotPresent
+    # Padrão: <appVersion>-dist (dspace-8.1-dist). Sempre entre aspas.
+    tag: ""
+  imagePullSecrets: []
+  # Processos do pm2 (instances do dspace-ui.json). Vazio: o da imagem ("max",
+  # um processo por CPU do nó, sem respeitar o limite do pod). Prefira um
+  # número pequeno e escale com replicaCount.
+  pm2Instances: ""
+  podAnnotations: {}
+  podLabels: {}
+  # A imagem oficial declara USER node (nome, não UID): sem runAsUser, o
+  # runAsNonRoot recusaria o pod fora do OpenShift (lá o campo é removido).
+  podSecurityContext:
+    runAsUser: 1000
+  securityContext: {}
+  resources: {}
+    # requests:
+    #   cpu: 200m
+    #   memory: 512Mi
+    # limits:
+    #   memory: 1Gi
+  containerPort: 4000
+  service:
+    type: ClusterIP
+    port: 4000
+  # Probes padrão: arquivo estático <config.ui.path>/assets/images/favicon.ico.
+  livenessProbe: {}
+  readinessProbe: {}
+  startupProbe: {}
+  autoscaling:
+    enabled: false
+    minReplicas: 1
+    maxReplicas: 3
+    targetCPUUtilizationPercentage: 80
+  pdb:
+    enabled: false
+    minAvailable: ""
+    maxUnavailable: ""
+  # Espera a API do backend responder antes de subir a interface.
+  waitForBackend:
+    enabled: true
+    timeout: 600
+  extraHosts: []
+  extraEnv: []
+  extraEnvFrom: []
+  extraVolumes: []
+  extraVolumeMounts: []
+  extraInitContainers: []
+  extraContainers: []
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+
+solr:
+  # false: usa um Solr externo (solr.url).
+  enabled: true
+  # URL do Solr externo, com /solr no fim (aceita tpl). Só com enabled: false.
+  url: ""
+  image:
+    repository: docker.io/dspace/dspace-solr
+    pullPolicy: IfNotPresent
+    # Padrão: appVersion (dspace-8.1). Sempre entre aspas.
+    tag: ""
+  imagePullSecrets: []
+  podAnnotations: {}
+  podLabels: {}
+  # A imagem declara USER solr (nome, não UID): runAsUser 8983 fora do
+  # OpenShift. /var/solr é gravável pelo grupo 0 (UID arbitrário).
+  podSecurityContext:
+    runAsUser: 8983
+    fsGroup: 8983
+  securityContext: {}
+  resources: {}
+  containerPort: 8983
+  service:
+    type: ClusterIP
+    port: 8983
+  livenessProbe: {}
+  readinessProbe: {}
+  startupProbe: {}
+  # Dados dos cores (/var/solr/data), pelo volumeClaimTemplate do StatefulSet
+  # (PVC data-<fullname>-solr-0, o mesmo da 0.x). O core statistics guarda as
+  # estatísticas de acesso, que não podem ser reconstruídas.
+  # O volumeClaimTemplates é imutável: mudar estes campos depois da instalação
+  # faz o "helm upgrade" falhar.
+  persistence:
+    enabled: true
+    existingClaim: ""
+    storageClass: ""
+    accessModes:
+      - ReadWriteOnce
+    size: 1Gi
+    annotations: {}
+    emptyDir: {}
+  extraHosts: []
+  extraEnv: []
+  extraEnvFrom: []
+  extraVolumes: []
+  extraVolumeMounts: []
+  extraInitContainers: []
+  extraContainers: []
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}

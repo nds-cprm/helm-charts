@@ -1,0 +1,224 @@
+global:
+  imagePullSecrets: [mirror-cred]
+  openshift:
+    adaptSecurityContext: auto
+imagePullSecrets:
+  - name: regcred
+serviceAccount:
+  create: true
+  annotations:
+    example.org/role: repository
+automountServiceAccountToken: false
+
+config:
+  name: "Repositório de teste"
+  proxiesTrustedIPRanges: "10.128.0.0/14"
+  server:
+    host: api.example.org
+    path: /server
+    tlsSecretName: dspace-tls
+  ui:
+    host: dspace.example.org
+    path: /
+    tlsSecretName: dspace-tls
+    configFile: |
+      themes:
+        - name: dspace
+      defaultLanguage: pt-BR
+
+database:
+  host: db.example.org
+  port: 5432
+  name: dspace
+  username: dspace
+  password: troque-me
+  existingSecret: ""
+
+ingress:
+  enabled: true
+  className: nginx
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-body-size: 512m
+
+backend:
+  strategy:
+    type: Recreate
+  jvmOptions: "-Xmx1500m"
+  podAnnotations:
+    example.org/scrape: "false"
+  podLabels:
+    example.org/team: repo
+    example.org/release: "{{ .Release.Name }}"
+  resources:
+    requests:
+      cpu: 500m
+      memory: 2Gi
+    limits:
+      memory: 2Gi
+  service:
+    type: NodePort
+    port: 8080
+  # combina com o padrão (mesmo handler) e troca o handler (readiness)
+  livenessProbe:
+    failureThreshold: 6
+  readinessProbe:
+    tcpSocket:
+      port: http
+  startupProbe:
+    failureThreshold: 60
+  autoscaling:
+    enabled: true
+    minReplicas: 1
+    maxReplicas: 2
+    targetCPUUtilizationPercentage: 80
+  pdb:
+    enabled: true
+    maxUnavailable: 1
+  waitForDatabase:
+    enabled: true
+    timeout: 120
+  persistence:
+    assetstore:
+      storageClass: standard
+      accessModes: [ReadWriteMany]
+      size: 2Gi
+      annotations:
+        example.org/backup: "true"
+    config:
+      storageClass: "-"
+      copyFromImage: false
+      keep: false
+  # Exemplo "Filesystem somente leitura" do README
+  securityContext:
+    readOnlyRootFilesystem: true
+  extraVolumes:
+    - {name: tmp, emptyDir: {}}
+    - {name: log, emptyDir: {}}
+    - {name: upload, emptyDir: {}}
+    - {name: oai, emptyDir: {}}
+    - {name: sitemaps, emptyDir: {}}
+    - {name: exports, emptyDir: {}}
+    - {name: imports, emptyDir: {}}
+    - {name: reports, emptyDir: {}}
+    - {name: ctqueues, emptyDir: {}}
+    - {name: ctscripts, emptyDir: {}}
+    - {name: handle-server, emptyDir: {}}
+  extraVolumeMounts:
+    - {name: tmp, mountPath: /tmp}
+    - {name: log, mountPath: /dspace/log}
+    - {name: upload, mountPath: /dspace/upload}
+    - {name: oai, mountPath: /dspace/var/oai}
+    - {name: sitemaps, mountPath: /dspace/sitemaps}
+    - {name: exports, mountPath: /dspace/exports}
+    - {name: imports, mountPath: /dspace/imports}
+    - {name: reports, mountPath: /dspace/reports}
+    - {name: ctqueues, mountPath: /dspace/ctqueues}
+    - {name: ctscripts, mountPath: /dspace/ctscripts}
+    - {name: handle-server, mountPath: /dspace/handle-server}
+  extraHosts:
+    - ip: 10.0.0.10
+      hostnames: [db.example.org]
+  extraEnv:
+    - name: TZ
+      value: America/Sao_Paulo
+  extraEnvFrom:
+    - configMapRef:
+        name: "{{ .Release.Name }}-dspace-env"
+        optional: true
+  extraInitContainers:
+    - name: prepare
+      image: docker.io/library/busybox:1.38
+      command: ["sh", "-c", "ls /dspace/assetstore"]
+      volumeMounts:
+        - name: assetstore
+          mountPath: /dspace/assetstore
+  extraContainers:
+    - name: sidecar
+      image: docker.io/library/busybox:1.38
+      command: ["sh", "-c", "sleep infinity"]
+  nodeSelector:
+    kubernetes.io/os: linux
+  tolerations:
+    - key: dedicated
+      operator: Equal
+      value: repository
+      effect: NoSchedule
+
+frontend:
+  pm2Instances: "2"
+  podLabels:
+    example.org/team: repo
+  resources:
+    requests:
+      cpu: 200m
+      memory: 512Mi
+    limits:
+      memory: 1Gi
+  autoscaling:
+    enabled: true
+    minReplicas: 2
+    maxReplicas: 4
+    targetCPUUtilizationPercentage: 70
+  pdb:
+    enabled: true
+    minAvailable: 1
+  waitForBackend:
+    enabled: false
+  # Exemplo "Filesystem somente leitura" do README
+  securityContext:
+    readOnlyRootFilesystem: true
+  extraVolumes:
+    - name: tmp
+      emptyDir: {}
+    - name: assets
+      emptyDir: {}
+  extraVolumeMounts:
+    - name: tmp
+      mountPath: /tmp
+    - name: assets
+      mountPath: /app/dist/browser/assets
+  extraInitContainers:
+    - name: copy-assets
+      image: docker.io/dspace/dspace-angular:dspace-8.1-dist
+      command: ["cp", "-r", "/app/dist/browser/assets/.", "/mnt/assets/"]
+      securityContext:
+        readOnlyRootFilesystem: true
+      volumeMounts:
+        - name: assets
+          mountPath: /mnt/assets
+  extraEnv:
+    - name: TZ
+      value: America/Sao_Paulo
+  affinity:
+    podAntiAffinity:
+      preferredDuringSchedulingIgnoredDuringExecution:
+        - weight: 100
+          podAffinityTerm:
+            topologyKey: kubernetes.io/hostname
+            labelSelector:
+              matchLabels:
+                app.kubernetes.io/component: frontend
+
+solr:
+  resources:
+    requests:
+      cpu: 200m
+      memory: 1Gi
+  persistence:
+    storageClass: standard
+    size: 2Gi
+  startupProbe:
+    failureThreshold: 90
+  # Exemplo "Filesystem somente leitura" do README
+  securityContext:
+    readOnlyRootFilesystem: true
+  extraVolumes:
+    - name: tmp
+      emptyDir: {}
+    - name: var-solr
+      emptyDir: {}
+  extraVolumeMounts:
+    - name: tmp
+      mountPath: /tmp
+    - name: var-solr
+      mountPath: /var/solr

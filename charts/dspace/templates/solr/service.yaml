@@ -1,19 +1,3 @@
-{{- if not .Values.config.solr.external }}
-apiVersion: v1
-kind: Service
-metadata:
-  name: {{ include "dspace.solrFullname" . }}
-  labels:
-    {{- include "dspace.labels" . | nindent 4 }}
-    app.kubernetes.io/component: search-engine
-spec:
-  type: ClusterIP
-  ports:
-    - port: 8983
-      targetPort: solr-port
-      protocol: TCP
-      name: solr-port-svc
-  selector:
-    {{- include "dspace.selectorLabels" . | nindent 4 }}
-    app.kubernetes.io/component: search-engine
+{{- if .Values.solr.enabled }}
+{{- include "common.service" (dict "context" $ "component" "solr" "values" .Values.solr) }}
 {{- end }}

@@ -1,17 +1,22 @@
+{{- $b := dict "context" $ "component" "backend" "values" .Values.backend }}
 apiVersion: v1
 kind: ConfigMap
 metadata:
   name: {{ include "dspace.backendFullname" . }}-configs
   labels:
-    {{- include "dspace.labels" . | nindent 4 }}
-data: 
-  {{- with .Values.config }}
-  dspace__P__dir: {{ .dir }}
-  dspace__P__server__P__url: {{ printf "http://%s%s" .server.host .server.path }}
-  dspace__P__ui__P__url: {{ printf "http://%s%s" .ui.host .ui.path }}
-  dspace__P__name: {{ .name }}
-  {{- if .proxiesTrustedIPRanges -}}
-  proxies__P__trusted__P__ipranges: {{ .proxiesTrustedIPRanges }}
+    {{- include "common.labels.standard" $b | nindent 4 }}
+data:
+  # Configuração do DSpace por variáveis de ambiente (__P__ = ".")
+  dspace__P__dir: /dspace
+  dspace__P__name: {{ .Values.config.name | quote }}
+  dspace__P__server__P__url: {{ include "dspace.serverUrl" . | quote }}
+  dspace__P__ui__P__url: {{ include "dspace.uiUrl" . | quote }}
+  {{- with .Values.config.proxiesTrustedIPRanges }}
+  proxies__P__trusted__P__ipranges: {{ . | quote }}
   {{- end }}
-  CATALINA_OPTS: {{ .jvm.CATALINA_OPTS }}
+  db__P__url: {{ printf "jdbc:postgresql://%s:%v/%s" (include "dspace.databaseHost" .) .Values.database.port .Values.database.name | quote }}
+  db__P__username: {{ .Values.database.username | quote }}
+  solr__P__server: {{ include "dspace.solrUrl" . | quote }}
+  {{- with .Values.backend.jvmOptions }}
+  JDK_JAVA_OPTIONS: {{ . | quote }}
   {{- end }}

@@ -1,0 +1,21 @@
+DSpace {{ .Chart.AppVersion }} instalado no namespace {{ .Release.Namespace }}.
+
+  Interface: {{ include "dspace.uiUrl" . }}
+  API:       {{ include "dspace.serverUrl" . }}
+
+O frontend e o navegador acessam a API pela URL pública acima: config.ui e
+config.server precisam corresponder ao endereço externo (Ingress, Route ou
+proxy).
+{{- if not .Values.ingress.enabled }}
+O Ingress está desligado (ingress.enabled: false): exponha os Services
+{{ include "dspace.frontendFullname" . }} (interface) e {{ include "dspace.backendFullname" . }} (API) nesses endereços.
+{{- end }}
+
+Banco: {{ include "dspace.databaseHost" . }}:{{ .Values.database.port }}/{{ .Values.database.name }} (precisa da extensão pgcrypto).
+Solr:  {{ include "dspace.solrUrl" . }}
+
+O primeiro início aplica as migrações do banco (init container database-migrate)
+e pode levar alguns minutos. Para criar o administrador:
+
+  kubectl exec -n {{ .Release.Namespace }} deploy/{{ include "dspace.backendFullname" . }} -c backend -- \
+    /dspace/bin/dspace create-administrator -e admin@example.com -f Admin -l DSpace -p <senha> -c pt_BR

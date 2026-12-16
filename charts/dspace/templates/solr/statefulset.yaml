@@ -1,70 +1,107 @@
-{{- if not .Values.config.solr.external }}
-{{- $fullName := (include "dspace.solrFullname" .) }}
+{{- if .Values.solr.enabled }}
+{{- $s := dict "context" $ "component" "solr" "values" .Values.solr }}
+{{- $v := .Values.solr }}
+{{- $vp := dict "context" $ "component" "solr" "values" $v "name" "data" "persistence" $v.persistence }}
+{{- $volumes := list (include "common.pvc.volume" (merge (dict "statefulset" true) $vp)) }}
+{{- $volumes = append $volumes (include "common.pod.extraVolumes" $s) }}
 apiVersion: apps/v1
 kind: StatefulSet
 metadata:
-  name: {{ $fullName }}
+  name: {{ include "dspace.solrFullname" . }}
+  labels:
+    {{- include "common.labels.standard" $s | nindent 4 }}
 spec:
-  serviceName: {{ $fullName }}
+  # Solr standalone: uma réplica (os cores não são replicados).
   replicas: 1
+  # Imutável: o mesmo nome da 0.x (o Service do Solr).
+  serviceName: {{ include "dspace.solrFullname" . }}
   selector:
     matchLabels:
-      {{- include "dspace.selectorLabels" . | nindent 6 }}
-      app.kubernetes.io/component: search-engine
+      {{- include "common.labels.matchLabels" $s | nindent 6 }}
   template:
     metadata:
-      labels:
-        {{- include "dspace.selectorLabels" . | nindent 8 }}
-        app.kubernetes.io/component: search-engine
-    spec:
-      {{- with .Values.services.solr.imagePullSecrets }}
-      imagePullSecrets:
-        {{- toYaml . | nindent 8 }}
+      {{- with $v.podAnnotations }}
+      annotations:
+        {{- include "common.tplvalues.render" (dict "value" . "context" $) | nindent 8 }}
       {{- end }}
-      serviceAccountName: {{ include "dspace.serviceAccountName" . }}
+      labels:
+        {{- include "common.labels.pod" $s | nindent 8 }}
+    spec:
+      {{- with (include "common.pod.imagePullSecrets" $s) }}
+      {{- . | nindent 6 }}
+      {{- end }}
+      serviceAccountName: {{ include "common.names.serviceAccountName" . }}
+      {{ include "common.pod.automountServiceAccountToken" $s }}
       securityContext:
-        {{- toYaml .Values.services.solr.podSecurityContext | nindent 8 }}
-      terminationGracePeriodSeconds: 10
+        {{- include "common.securityContext.pod" $s | nindent 8 }}
+      terminationGracePeriodSeconds: 30
+      {{- with (without $volumes "" | join "\n") }}
+      volumes:
+        {{- . | nindent 8 }}
+      {{- end }}
+      {{- with (include "common.pod.hostAliases" $s) }}
+      {{- . | nindent 6 }}
+      {{- end }}
+      {{- with (include "common.pod.extraInitContainers" $s) }}
+      initContainers:
+        {{- . | nindent 8 }}
+      {{- end }}
       containers:
-        - name: dspace-solr
-          image: "{{ .Values.services.solr.image.repository }}:{{ .Values.services.solr.image.tag | default .Chart.AppVersion }}"
-          imagePullPolicy: {{ .Values.services.solr.image.pullPolicy }}
+        - name: solr
           securityContext:
-            {{- toYaml .Values.services.solr.securityContext | nindent 12 }}
-          workingDir: /var/solr/data
+            {{- include "common.securityContext.container" $s | nindent 12 }}
+          image: {{ include "dspace.image" (dict "context" $ "component" "solr" "values" $v) | quote }}
+          imagePullPolicy: {{ $v.image.pullPolicy }}
+          # Cria os cores do DSpace que faltam e atualiza a configuração deles
+          # a cada início (os dados ficam em /var/solr/data). umask 0007: os
+          # arquivos ficam graváveis pelo grupo (0 no OpenShift), e outro UID
+          # do mesmo grupo continua usando os cores.
+          command: ["/bin/bash", "-c"]
+          args:
+            - |
+              umask 0007
+              init-var-solr
+              cd /var/solr/data
+              for c in authority oai search statistics qaevent suggestion; do
+                precreate-core "$c" "/opt/solr/server/solr/configsets/$c"
+                cp -r "/opt/solr/server/solr/configsets/$c/"* "$c"
+              done
+              exec solr -f
+          env:
+            - name: SOLR_PORT
+              value: {{ $v.containerPort | quote }}
+            {{- with (include "common.container.extraEnv" $s) }}
+            {{- . | nindent 12 }}
+            {{- end }}
+          {{- with (include "common.container.extraEnvFrom" $s) }}
+          envFrom:
+            {{- . | nindent 12 }}
+          {{- end }}
           ports:
-            - containerPort: 8983
-              name: solr-port
+            - name: http
+              containerPort: {{ $v.containerPort }}
+              protocol: TCP
           volumeMounts:
             - name: data
               mountPath: /var/solr/data
-          # TODO: Move commands before exec tomcat to initContainers
-          command: ["/bin/bash"]
-          args: 
-            - '-c'
-            - |
-              init-var-solr; 
-              precreate-core authority /opt/solr/server/solr/configsets/authority; 
-              cp -r /opt/solr/server/solr/configsets/authority/* authority; 
-              precreate-core oai /opt/solr/server/solr/configsets/oai; 
-              cp -r /opt/solr/server/solr/configsets/oai/* oai; 
-              precreate-core search /opt/solr/server/solr/configsets/search; 
-              cp -r /opt/solr/server/solr/configsets/search/* search; 
-              precreate-core statistics /opt/solr/server/solr/configsets/statistics; 
-              cp -r /opt/solr/server/solr/configsets/statistics/* statistics; 
-              exec solr -f
+            {{- with (include "common.container.extraVolumeMounts" $s) }}
+            {{- . | nindent 12 }}
+            {{- end }}
+          {{- with (include "common.container.probes" (merge (dict "defaults" (include "dspace.solr.probes" .)) $s)) }}
+          {{- . | nindent 10 }}
+          {{- end }}
+          {{- with $v.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+        {{- with (include "common.pod.extraContainers" $s) }}
+        {{- . | nindent 8 }}
+        {{- end }}
+      {{- with (include "common.pod.scheduling" $s) }}
+      {{- . | nindent 6 }}
+      {{- end }}
+  {{- with (include "common.pvc.volumeClaimTemplate" $vp) }}
   volumeClaimTemplates:
-    - metadata:
-        name: data
-      spec:
-        accessModes:
-          - ReadWriteOnce
-        {{- with .Values.services.solr.pvc }}
-        {{- if .className }}
-        storageClassName: {{ .className }}
-        {{- end }}
-        resources:
-          requests:
-            storage: {{ .size }}
-        {{- end }}
+    {{- . | nindent 4 }}
+  {{- end }}
 {{- end }}

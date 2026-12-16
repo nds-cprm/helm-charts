@@ -1,0 +1,45 @@
+{{- $f := dict "context" $ "component" "frontend" "values" .Values.frontend }}
+{{- $https := eq (include "dspace.https" .) "true" }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "dspace.frontendFullname" . }}-ui-env
+  labels:
+    {{- include "common.labels.standard" $f | nindent 4 }}
+data:
+  DSPACE_UI_SSL: "false"
+  DSPACE_UI_HOST: "0.0.0.0"
+  DSPACE_UI_PORT: {{ .Values.frontend.containerPort | quote }}
+  DSPACE_UI_NAMESPACE: {{ .Values.config.ui.path | quote }}
+  # API pública (a mesma de dspace.server.url no backend)
+  DSPACE_REST_SSL: {{ $https | quote }}
+  DSPACE_REST_HOST: {{ include "dspace.serverHost" . | quote }}
+  DSPACE_REST_PORT: {{ include "dspace.serverPort" . | quote }}
+  DSPACE_REST_NAMESPACE: {{ .Values.config.server.path | quote }}
+  # Com UID arbitrário, HOME é "/" e o pm2 não consegue criar ~/.pm2
+  PM2_HOME: /tmp/.pm2
+{{- if .Values.config.ui.configFile }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "dspace.frontendFullname" . }}-ui-config
+  labels:
+    {{- include "common.labels.standard" $f | nindent 4 }}
+data:
+  config.yml: |
+    {{- tpl .Values.config.ui.configFile . | trimSuffix "\n" | nindent 4 }}
+{{- end }}
+{{- with .Values.frontend.pm2Instances }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "dspace.frontendFullname" $ }}-pm2
+  labels:
+    {{- include "common.labels.standard" $f | nindent 4 }}
+data:
+  # Mesmo conteúdo do dspace-ui.json da imagem, com instances configurável
+  dspace-ui.json: |
+    {{- dict "apps" (list (dict "name" "dspace-ui" "cwd" "/app" "script" "dist/server/main.js" "instances" (ternary . (int .) (eq (toString .) "max")) "exec_mode" "cluster")) | toPrettyJson | nindent 4 }}
+{{- end }}

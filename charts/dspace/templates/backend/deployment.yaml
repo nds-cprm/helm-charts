@@ -1,164 +1,150 @@
+{{- $b := dict "context" $ "component" "backend" "values" .Values.backend }}
+{{- $v := .Values.backend }}
+{{- $p := $v.persistence }}
+{{- $image := include "dspace.image" (dict "context" $ "component" "backend" "values" $v "suffix" "-nonroot") }}
+{{- $copyConfig := and $p.config.enabled $p.config.copyFromImage }}
+{{- /* env e volumes comuns ao servidor e aos init containers que usam o DSpace */}}
+{{- $envFrom := printf "- configMapRef:\n    name: %s-configs" (include "dspace.backendFullname" .) }}
+{{- $env := include "common.secrets.envVar" (dict "name" "db__P__password" "secretName" (include "dspace.databaseSecretName" .) "key" (include "dspace.databaseSecretKey" .)) }}
+{{- $mounts := list "- name: assetstore\n  mountPath: /dspace/assetstore" }}
+{{- if $p.config.enabled }}
+{{- $mounts = append $mounts "- name: config\n  mountPath: /dspace/config" }}
+{{- end }}
+{{- include "dspace.validate" . }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: {{ include "dspace.backendFullname" . }}
   labels:
-    {{- include "dspace.labels" . | nindent 4 }}
-    app.kubernetes.io/component: backend
+    {{- include "common.labels.standard" $b | nindent 4 }}
 spec:
-  {{- if not .Values.services.backend.autoscaling.enabled }}
-  replicas: {{ .Values.services.backend.replicaCount }}
+  {{- if not $v.autoscaling.enabled }}
+  replicas: {{ $v.replicaCount }}
+  {{- end }}
+  {{- with $v.strategy }}
+  strategy:
+    {{- toYaml . | nindent 4 }}
   {{- end }}
   selector:
     matchLabels:
-      {{- include "dspace.selectorLabels" . | nindent 6 }}
-      app.kubernetes.io/component: backend
+      {{- include "common.labels.matchLabels" $b | nindent 6 }}
   template:
     metadata:
       annotations:
-        rollme: {{ randAlphaNum 5 | quote }}
-        {{- with .Values.services.backend.podAnnotations }}
-        {{- toYaml . | nindent 8 }}
+        {{- include "common.annotations.checksum" (dict "context" $ "files" (list "backend/configmap.yaml" "backend/secret.yaml")) | nindent 8 }}
+        {{- with $v.podAnnotations }}
+        {{- include "common.tplvalues.render" (dict "value" . "context" $) | nindent 8 }}
         {{- end }}
       labels:
-        {{- include "dspace.selectorLabels" . | nindent 8 }}
-        app.kubernetes.io/component: backend
+        {{- include "common.labels.pod" $b | nindent 8 }}
     spec:
-      {{- with .Values.services.backend.imagePullSecrets }}
-      imagePullSecrets:
-        {{- toYaml . | nindent 8 }}
+      {{- with (include "common.pod.imagePullSecrets" $b) }}
+      {{- . | nindent 6 }}
       {{- end }}
-      serviceAccountName: {{ include "dspace.serviceAccountName" . }}
+      serviceAccountName: {{ include "common.names.serviceAccountName" . }}
+      {{ include "common.pod.automountServiceAccountToken" $b }}
       securityContext:
-        {{- toYaml .Values.services.backend.podSecurityContext | nindent 8 }}
+        {{- include "common.securityContext.pod" $b | nindent 8 }}
       volumes:
-        {{- if .Values.services.backend.pvc.assetstore.enabled }}
-        - name: dspace-assetstore
-          persistentVolumeClaim:
-            claimName: {{ include "dspace.backendFullname" . }}-assetstore
+        {{- include "common.pvc.volume" (dict "context" $ "component" "backend" "values" $v "name" "assetstore" "nameSuffix" "assetstore" "persistence" $p.assetstore) | nindent 8 }}
+        {{- if $p.config.enabled }}
+        {{- include "common.pvc.volume" (dict "context" $ "component" "backend" "values" $v "name" "config" "nameSuffix" "config" "persistence" $p.config) | nindent 8 }}
         {{- end }}
-        {{- if .Values.services.backend.pvc.config.enabled }}
-        - name: dspace-config
-          persistentVolumeClaim:
-            claimName: {{ include "dspace.backendFullname" . }}-config
+        {{- with (include "common.pod.extraVolumes" $b) }}
+        {{- . | nindent 8 }}
         {{- end }}
-      {{- with .Values.services.backend.extraHosts }}
-      hostAliases:
-        {{- toYaml . | nindent 8 }}
+      {{- with (include "common.pod.hostAliases" $b) }}
+      {{- . | nindent 6 }}
       {{- end }}
-      containers:
-        - name: {{ .Chart.Name }}-backend
-          securityContext:
-            {{- toYaml .Values.services.backend.securityContext | nindent 12 }}
-          image: "{{ .Values.services.backend.image.repository }}:{{ .Values.services.backend.image.tag | default .Chart.AppVersion }}"
-          imagePullPolicy: {{ .Values.services.backend.image.pullPolicy }}
-          ports:
-            - name: backend-port
-              containerPort: 8080
-              protocol: TCP
-          envFrom:
-            - configMapRef:
-                name: {{ include "dspace.backendFullname" . }}-configs
-            - secretRef:
-                name: {{ include "dspace.backendFullname" . }}-credentials
-          command:
-            - /bin/bash
-          args:
-            {{- $dir :=.Values.config.dir }}
-            - '-c'
-            - {{ printf "java -jar %s/webapps/server-boot.jar --dspace.dir=%s" $dir $dir }}
-          volumeMounts:
-            {{- if .Values.services.backend.pvc.assetstore.enabled }}
-            - mountPath: {{ printf "%s/assetstore" .Values.config.dir }}
-              name: dspace-assetstore
-            {{- end }}
-            {{- if .Values.services.backend.pvc.config.enabled }}
-            - mountPath: {{ printf "%s/config" .Values.config.dir }}
-              name: dspace-config
-            {{- end }}
-          livenessProbe:
-            # https://wiki.lyrasis.org/pages/viewpage.action?pageId=289079751
-            httpGet:
-              path: /server/api/core/sites
-              port: backend-port
-            initialDelaySeconds: 30
-            periodSeconds: 60
-            timeoutSeconds: 10
-            failureThreshold: 2
-          resources:
-            {{- toYaml .Values.services.backend.resources | nindent 12 }}
       initContainers:
-        # Copy default config dir to a volume, if enabled
-        {{- if .Values.services.backend.pvc.config.enabled }}
-        - name: copy-dspace-config
-          image: "{{ .Values.services.backend.image.repository }}:{{ .Values.services.backend.image.tag | default .Chart.AppVersion }}"
+        {{- if $copyConfig }}
+        # Copia a config da imagem para o volume: só arquivos que faltam ou que
+        # são mais antigos no volume (as edições feitas no volume são mantidas).
+        # Equivale ao "cp -rpu" da 0.x, mas funciona sem root: não altera a
+        # data dos diretórios e recria o arquivo trocado (o dono pode ser
+        # outro UID, de um pod anterior).
+        - name: copy-config
+          image: {{ $image | quote }}
+          imagePullPolicy: {{ $v.image.pullPolicy }}
           securityContext:
-            {{- toYaml .Values.services.backend.securityContext | nindent 12 }}
-          command: 
-            - '/bin/sh'
-          args: 
-            - '-c' 
+            {{- include "common.securityContext.container" $b | nindent 12 }}
+          args:
+            - sh
+            - -ec
             - |
-              cp -rpuv {{ printf "%s/config" .Values.config.dir }}/* /mnt/config
+              cd /dspace/config
+              find . -type d -print0 | (cd /mnt/config && xargs -0 mkdir -p)
+              find . ! -type d -exec sh -c 'for f; do d="/mnt/config/$f"; if [ ! -e "$d" ] || [ "$f" -nt "$d" ]; then cp -p --remove-destination "$f" "$d"; echo "copiado: $f"; fi; done' sh {} +
           volumeMounts:
-            - mountPath: /mnt/config
-              name: dspace-config
+            - name: config
+              mountPath: /mnt/config
+          {{- with $v.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
           {{- end }}
-        # Check if database is ready
-        - name: check-if-db-is-ready
-          image: "{{ .Values.services.backend.image.repository }}:{{ .Values.services.backend.image.tag | default .Chart.AppVersion }}"
+        {{- end }}
+        {{- if $v.waitForDatabase.enabled }}
+        {{- include "common.initContainers.waitFor" (dict "context" $ "name" "wait-for-database" "host" (include "dspace.databaseHost" .) "port" .Values.database.port "timeout" $v.waitForDatabase.timeout) | nindent 8 }}
+        {{- end }}
+        # Cria ou atualiza as tabelas (Flyway). Os comandos vão em args, para
+        # passar pelo entrypoint da imagem (umask).
+        - name: database-migrate
+          image: {{ $image | quote }}
+          imagePullPolicy: {{ $v.image.pullPolicy }}
           securityContext:
-            {{- toYaml .Values.services.backend.securityContext | nindent 12 }}
-          command: ['/bin/sh']
-          args: 
-            - '-c'
-            - /dspace/bin/dspace database test          
+            {{- include "common.securityContext.container" $b | nindent 12 }}
+          args: ["/dspace/bin/dspace", "database", "migrate", "ignored"]
           envFrom:
-            - configMapRef:
-                name: {{ include "dspace.backendFullname" . }}-configs
-            - secretRef:
-                name: {{ include "dspace.backendFullname" . }}-credentials
+            {{- $envFrom | nindent 12 }}
+          env:
+            {{- $env | nindent 12 }}
           volumeMounts:
-            {{- if .Values.services.backend.pvc.assetstore.enabled }}
-            - mountPath: {{ printf "%s/assetstore" .Values.config.dir }}
-              name: dspace-assetstore
+            {{- join "\n" $mounts | nindent 12 }}
+            {{- with (include "common.container.extraVolumeMounts" $b) }}
+            {{- . | nindent 12 }}
             {{- end }}
-            {{- if .Values.services.backend.pvc.config.enabled }}
-            - mountPath: {{ printf "%s/config" .Values.config.dir }}
-              name: dspace-config
-            {{- end }}
-        # After, make migrations
-        - name: make-migrations
-          image: "{{ .Values.services.backend.image.repository }}:{{ .Values.services.backend.image.tag | default .Chart.AppVersion }}"
+          {{- with $v.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+        {{- with (include "common.pod.extraInitContainers" $b) }}
+        {{- . | nindent 8 }}
+        {{- end }}
+      containers:
+        - name: backend
           securityContext:
-            {{- toYaml .Values.services.backend.securityContext | nindent 12 }}
-          command: ['/bin/sh']
-          args: 
-            - '-c'
-            - /dspace/bin/dspace database migrate ignored         
+            {{- include "common.securityContext.container" $b | nindent 12 }}
+          image: {{ $image | quote }}
+          imagePullPolicy: {{ $v.image.pullPolicy }}
           envFrom:
-            - configMapRef:
-                name: {{ include "dspace.backendFullname" . }}-configs
-            - secretRef:
-                name: {{ include "dspace.backendFullname" . }}-credentials
+            {{- $envFrom | nindent 12 }}
+            {{- with (include "common.container.extraEnvFrom" $b) }}
+            {{- . | nindent 12 }}
+            {{- end }}
+          env:
+            {{- $env | nindent 12 }}
+            {{- with (include "common.container.extraEnv" $b) }}
+            {{- . | nindent 12 }}
+            {{- end }}
+          ports:
+            - name: http
+              containerPort: {{ $v.containerPort }}
+              protocol: TCP
           volumeMounts:
-            {{- if .Values.services.backend.pvc.assetstore.enabled }}
-            - mountPath: {{ printf "%s/assetstore" .Values.config.dir }}
-              name: dspace-assetstore
+            {{- join "\n" $mounts | nindent 12 }}
+            {{- with (include "common.container.extraVolumeMounts" $b) }}
+            {{- . | nindent 12 }}
             {{- end }}
-            {{- if .Values.services.backend.pvc.config.enabled }}
-            - mountPath: {{ printf "%s/config" .Values.config.dir }}
-              name: dspace-config
-            {{- end }}
-      {{- with .Values.services.backend.nodeSelector }}
-      nodeSelector:
-        {{- toYaml . | nindent 8 }}
-      {{- end }}
-      {{- with .Values.services.backend.affinity }}
-      affinity:
-        {{- toYaml . | nindent 8 }}
-      {{- end }}
-      {{- with .Values.services.backend.tolerations }}
-      tolerations:
-        {{- toYaml . | nindent 8 }}
+          {{- with (include "common.container.probes" (merge (dict "defaults" (include "dspace.backend.probes" .)) $b)) }}
+          {{- . | nindent 10 }}
+          {{- end }}
+          {{- with $v.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+        {{- with (include "common.pod.extraContainers" $b) }}
+        {{- . | nindent 8 }}
+        {{- end }}
+      {{- with (include "common.pod.scheduling" $b) }}
+      {{- . | nindent 6 }}
       {{- end }}

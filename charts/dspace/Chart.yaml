@@ -1,11 +1,12 @@
 apiVersion: v2
 name: dspace
-version: 0.5.0
+version: 1.0.0
+kubeVersion: ">=1.23.0-0"
 description: |-
-  DSpace is an open source repository application that allows you to capture, store, 
-  index, preserve and distribute your digital material including text, video, audio 
-  and data.  DSpace provides a way to manage your materials and publications in a 
-  professionally maintained repository to give them greater visibility and 
+  DSpace is an open source repository application that allows you to capture, store,
+  index, preserve and distribute your digital material including text, video, audio
+  and data. DSpace provides a way to manage your materials and publications in a
+  professionally maintained repository to give them greater visibility and
   accessibility over time.
 type: application
 keywords:
@@ -16,6 +17,7 @@ home: https://dspace.lyrasis.org/
 sources:
   - https://github.com/DSpace/DSpace
   - https://github.com/DSpace/dspace-angular
+  - https://github.com/nds-cprm/dspace-angular
 maintainers:
   - name: Carlos Eduardo Mota
     email: carlos.mota@sgb.gov.br
@@ -23,3 +25,7 @@ maintainers:
     email: marcelo.zoel@sgb.gov.br
 icon: "http://dspace.lyrasis.org/wp-content/uploads/2021/10/DSpace-logo-light.png"
 appVersion: "dspace-8.1"
+dependencies:
+  - name: common
+    version: 1.0.0
+    repository: file://../common

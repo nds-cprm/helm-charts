@@ -1,90 +1,102 @@
+{{- $f := dict "context" $ "component" "frontend" "values" .Values.frontend }}
+{{- $v := .Values.frontend }}
+{{- $volumes := list }}
+{{- $mounts := list }}
+{{- if .Values.config.ui.configFile }}
+{{- $volumes = append $volumes (printf "- name: ui-config\n  configMap:\n    name: %s-ui-config" (include "dspace.frontendFullname" .)) }}
+{{- $mounts = append $mounts "- name: ui-config\n  mountPath: /app/config/config.yml\n  subPath: config.yml\n  readOnly: true" }}
+{{- end }}
+{{- if $v.pm2Instances }}
+{{- $volumes = append $volumes (printf "- name: pm2\n  configMap:\n    name: %s-pm2" (include "dspace.frontendFullname" .)) }}
+{{- $mounts = append $mounts "- name: pm2\n  mountPath: /app/dspace-ui.json\n  subPath: dspace-ui.json\n  readOnly: true" }}
+{{- end }}
+{{- $volumes = append $volumes (include "common.pod.extraVolumes" $f) }}
+{{- $mounts = append $mounts (include "common.container.extraVolumeMounts" $f) }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: {{ include "dspace.frontendFullname" . }}
   labels:
-    {{- include "dspace.labels" . | nindent 4 }}
-    app.kubernetes.io/component: frontend
+    {{- include "common.labels.standard" $f | nindent 4 }}
 spec:
-  {{- if not .Values.services.frontend.autoscaling.enabled }}
-  replicas: {{ .Values.services.frontend.replicaCount }}
+  {{- if not $v.autoscaling.enabled }}
+  replicas: {{ $v.replicaCount }}
   {{- end }}
   selector:
     matchLabels:
-      {{- include "dspace.selectorLabels" . | nindent 6 }}
-      app.kubernetes.io/component: frontend
+      {{- include "common.labels.matchLabels" $f | nindent 6 }}
   template:
     metadata:
       annotations:
-        rollme: {{ randAlphaNum 5 | quote }}
-        {{- with .Values.services.frontend.podAnnotations }}
-        {{- toYaml . | nindent 8 }}
+        {{- include "common.annotations.checksum" (dict "context" $ "files" (list "frontend/configmap.yaml")) | nindent 8 }}
+        {{- with $v.podAnnotations }}
+        {{- include "common.tplvalues.render" (dict "value" . "context" $) | nindent 8 }}
         {{- end }}
       labels:
-        {{- include "dspace.selectorLabels" . | nindent 8 }}
-        app.kubernetes.io/component: frontend
+        {{- include "common.labels.pod" $f | nindent 8 }}
     spec:
-      {{- with .Values.services.frontend.imagePullSecrets }}
-      imagePullSecrets:
-        {{- toYaml . | nindent 8 }}
+      {{- with (include "common.pod.imagePullSecrets" $f) }}
+      {{- . | nindent 6 }}
       {{- end }}
-      serviceAccountName: {{ include "dspace.serviceAccountName" . }}
+      serviceAccountName: {{ include "common.names.serviceAccountName" . }}
+      {{ include "common.pod.automountServiceAccountToken" $f }}
       securityContext:
-        {{- toYaml .Values.services.frontend.podSecurityContext | nindent 8 }}
+        {{- include "common.securityContext.pod" $f | nindent 8 }}
+      {{- with (without $volumes "" | join "\n") }}
+      volumes:
+        {{- . | nindent 8 }}
+      {{- end }}
+      {{- with (include "common.pod.hostAliases" $f) }}
+      {{- . | nindent 6 }}
+      {{- end }}
+      {{- $init := "" }}
+      {{- if $v.waitForBackend.enabled }}
+      {{- $init = include "common.initContainers.waitFor" (dict "context" $ "name" "wait-for-backend" "url" (include "dspace.backendInternalUrl" .) "interval" 5 "timeout" $v.waitForBackend.timeout) }}
+      {{- end }}
+      {{- $extraInit := include "common.pod.extraInitContainers" $f }}
+      {{- if or $init $extraInit }}
+      initContainers:
+        {{- with $init }}
+        {{- . | nindent 8 }}
+        {{- end }}
+        {{- with $extraInit }}
+        {{- . | nindent 8 }}
+        {{- end }}
+      {{- end }}
       containers:
-        - name: {{ .Chart.Name }}-frontend
+        - name: frontend
           securityContext:
-            {{- toYaml .Values.services.frontend.securityContext | nindent 12 }}
-          image: "{{ .Values.services.frontend.image.repository }}:{{ .Values.services.frontend.image.tag | default ( printf "%s-dist" .Chart.AppVersion ) }}"
-          imagePullPolicy: {{ .Values.services.frontend.image.pullPolicy }}
-          ports:
-            - name: frontend-port
-              containerPort: 4000
-              protocol: TCP
+            {{- include "common.securityContext.container" $f | nindent 12 }}
+          image: {{ include "dspace.image" (dict "context" $ "component" "frontend" "values" $v "suffix" "-dist") | quote }}
+          imagePullPolicy: {{ $v.image.pullPolicy }}
           envFrom:
             - configMapRef:
                 name: {{ include "dspace.frontendFullname" . }}-ui-env
-          {{- if .Values.config.ui.configFile }}
-          volumeMounts:
-            - name: ui-config
-              mountPath: /app/config
+            {{- with (include "common.container.extraEnvFrom" $f) }}
+            {{- . | nindent 12 }}
+            {{- end }}
+          {{- with (include "common.container.extraEnv" $f) }}
+          env:
+            {{- . | nindent 12 }}
           {{- end }}
-          livenessProbe:
-            httpGet:
-              path: /home
-              port: frontend-port
-            initialDelaySeconds: 30
-            periodSeconds: 60
-            timeoutSeconds: 10
-            failureThreshold: 2                      
+          ports:
+            - name: http
+              containerPort: {{ $v.containerPort }}
+              protocol: TCP
+          {{- with (without $mounts "" | join "\n") }}
+          volumeMounts:
+            {{- . | nindent 12 }}
+          {{- end }}
+          {{- with (include "common.container.probes" (merge (dict "defaults" (include "dspace.frontend.probes" .)) $f)) }}
+          {{- . | nindent 10 }}
+          {{- end }}
+          {{- with $v.resources }}
           resources:
-            {{- toYaml .Values.services.frontend.resources | nindent 12 }}
-      initContainers:
-        # TODO: formatar o comando wget para usar values
-        - name: ping-backend
-          image: busybox:1.28
-          command: ['/bin/sh']
-          args: 
-            - '-c' 
-            - >
-              until wget --spider {{ printf "http://%s:8080%s" (include "dspace.backendFullname" .) .Values.config.server.path }}
-                do echo waiting for REST API; sleep 10; 
-              done
-      {{- if .Values.config.ui.configFile }}
-      volumes:
-        - name: ui-config
-          configMap:
-            name: {{ include "dspace.frontendFullname" . }}-ui-config
-      {{- end }}
-      {{- with .Values.services.frontend.nodeSelector }}
-      nodeSelector:
-        {{- toYaml . | nindent 8 }}
-      {{- end }}
-      {{- with .Values.services.frontend.affinity }}
-      affinity:
-        {{- toYaml . | nindent 8 }}
-      {{- end }}
-      {{- with .Values.services.frontend.tolerations }}
-      tolerations:
-        {{- toYaml . | nindent 8 }}
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+        {{- with (include "common.pod.extraContainers" $f) }}
+        {{- . | nindent 8 }}
+        {{- end }}
+      {{- with (include "common.pod.scheduling" $f) }}
+      {{- . | nindent 6 }}
       {{- end }}
