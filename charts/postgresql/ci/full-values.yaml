@@ -1,0 +1,107 @@
+imagePullSecrets:
+  - name: regcred
+global:
+  imagePullSecrets: [mirror-cred]
+  openshift:
+    adaptSecurityContext: auto
+serviceAccount:
+  create: true
+  annotations:
+    example.org/role: database
+podAnnotations:
+  example.org/scrape: "false"
+podLabels:
+  example.org/team: geo
+  example.org/release: "{{ .Release.Name }}"
+auth:
+  username: dspace
+  database: dspace
+  password: troque-me
+initdb:
+  args: "--encoding=UTF8 --locale=C.UTF-8"
+  scripts:
+    01-extensions.sql: |
+      CREATE EXTENSION IF NOT EXISTS pgcrypto;
+    02-info.sh: |
+      #!/bin/sh
+      echo "banco {{ .Values.auth.database }} criado"
+parameters:
+  max_connections: 200
+  log_min_duration_statement: 1000
+service:
+  type: NodePort
+  port: 5432
+persistence:
+  enabled: true
+  storageClass: standard
+  size: 1Gi
+  annotations:
+    example.org/backup: "false"
+resources:
+  requests:
+    cpu: 100m
+    memory: 256Mi
+  limits:
+    memory: 1Gi
+terminationGracePeriodSeconds: 90
+extraHosts:
+  - ip: 10.0.0.10
+    hostnames: [db.example.org]
+extraEnv:
+  - name: TZ
+    value: America/Sao_Paulo
+extraEnvFrom:
+  - configMapRef:
+      name: "{{ .Release.Name }}-postgresql-env"
+      optional: true
+extraInitContainers:
+  - name: prepare
+    image: docker.io/library/busybox:1.38
+    command: ["sh", "-c", "ls -la /var/lib/postgresql/data"]
+    securityContext:
+      runAsUser: 65534
+    volumeMounts:
+      - name: data
+        mountPath: /var/lib/postgresql/data
+extraContainers:
+  - name: sidecar
+    image: docker.io/library/busybox:1.38
+    command: ["sh", "-c", "sleep infinity"]
+    securityContext:
+      runAsUser: 65534
+livenessProbe:
+  failureThreshold: 10
+readinessProbe:
+  tcpSocket:
+    port: postgresql
+startupProbe:
+  failureThreshold: 120
+nodeSelector:
+  kubernetes.io/os: linux
+tolerations:
+  - key: dedicated
+    operator: Equal
+    value: database
+    effect: NoSchedule
+affinity:
+  nodeAffinity:
+    preferredDuringSchedulingIgnoredDuringExecution:
+      - weight: 1
+        preference:
+          matchExpressions:
+            - key: kubernetes.io/os
+              operator: In
+              values: [linux]
+# Exemplo "Filesystem somente leitura" do README
+securityContext:
+  readOnlyRootFilesystem: true
+extraVolumes:
+  - name: run
+    emptyDir: {}
+  - name: tmp
+    emptyDir: {}
+extraVolumeMounts:
+  - name: run
+    mountPath: /var/run/postgresql
+  - name: tmp
+    mountPath: /tmp

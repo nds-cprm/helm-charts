@@ -1,0 +1,27 @@
+apiVersion: v2
+name: postgresql
+version: 1.0.0
+kubeVersion: ">=1.23.0-0"
+description: |-
+  PostgreSQL (imagem oficial; PostGIS opcional) para desenvolvimento e testes.
+  Uma instância, sem replicação, backup ou tuning: não use em produção.
+type: application
+keywords:
+  - postgresql
+  - postgis
+  - database
+  - development
+home: https://www.postgresql.org/
+sources:
+  - https://github.com/docker-library/postgres
+  - https://github.com/postgis/docker-postgis
+  - https://github.com/nds-cprm/helm-charts
+maintainers:
+  - name: Carlos Eduardo Mota
+    email: carlos.mota@sgb.gov.br
+dependencies:
+  - name: common
+    version: 1.0.0
+    repository: file://../common
+icon: "https://www.postgresql.org/media/img/about/press/elephant.png"
+appVersion: "18.7"

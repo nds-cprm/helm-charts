@@ -1,0 +1,4 @@
+{{- include "common.service" (dict "context" $ "portName" "postgresql") }}
+---
+{{- /* Headless do StatefulSet (serviceName): DNS estável do pod */}}
+{{ include "common.service" (dict "context" $ "portName" "postgresql" "nameSuffix" "hl" "headless" true "publishNotReadyAddresses" true) }}

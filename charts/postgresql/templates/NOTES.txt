@@ -1,0 +1,22 @@
+PostgreSQL para desenvolvimento e testes (uma instância, sem replicação nem backup).
+
+Conexão dentro do cluster:
+  host:     {{ include "postgresql.fullname" . }}.{{ .Release.Namespace }}.svc
+  porta:    {{ .Values.service.port }}
+  usuário:  {{ .Values.auth.username }} (superusuário)
+  banco:    {{ .Values.auth.database | default .Values.auth.username }}
+  senha:    Secret {{ include "postgresql.secretName" . }}, chave {{ include "common.secrets.key" (dict "key" "password" "existingSecret" .Values.auth.existingSecret "existingSecretKeys" .Values.auth.existingSecretKeys) }}
+
+Para ler a senha:
+  kubectl get secret --namespace {{ .Release.Namespace }} {{ include "postgresql.secretName" . }} -o jsonpath="{.data.{{ include "common.secrets.key" (dict "key" "password" "existingSecret" .Values.auth.existingSecret "existingSecretKeys" .Values.auth.existingSecretKeys) }}}" | base64 -d; echo
+
+Para abrir um psql no pod:
+  kubectl exec -it --namespace {{ .Release.Namespace }} {{ include "postgresql.fullname" . }}-0 -- psql -U {{ .Values.auth.username }} -d {{ .Values.auth.database | default .Values.auth.username }}
+{{- if .Values.persistence.enabled }}
+
+Os dados ficam no PVC data-{{ include "postgresql.fullname" . }}-0{{ if .Values.persistence.existingClaim }} ({{ tpl .Values.persistence.existingClaim . }}){{ end }}, que o "helm uninstall" não apaga.
+O Secret {{ include "postgresql.secretName" . }} também fica, para a senha continuar valendo numa reinstalação.
+{{- else }}
+
+persistence.enabled: false. Os dados ficam num emptyDir e se perdem quando o pod é recriado.
+{{- end }}

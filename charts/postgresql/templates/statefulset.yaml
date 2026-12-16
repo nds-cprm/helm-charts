@@ -1,0 +1,141 @@
+{{- /* Sem replicação: mais de uma réplica seriam bancos independentes atrás do mesmo Service */}}
+{{- if gt (int .Values.replicaCount) 1 }}
+{{- fail (printf "replicaCount: o chart roda uma instância só (0 ou 1), recebido %v" .Values.replicaCount) }}
+{{- end }}
+{{- $initdbCM := include "postgresql.initdbConfigMap" . }}
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ include "common.names.fullname" . }}
+  labels:
+    {{- include "common.labels.standard" . | nindent 4 }}
+spec:
+  replicas: {{ int .Values.replicaCount }}
+  serviceName: {{ include "common.names.fullname" . }}-hl
+  selector:
+    matchLabels:
+      {{- include "common.labels.matchLabels" . | nindent 6 }}
+  template:
+    metadata:
+      {{- with .Values.podAnnotations }}
+      annotations:
+        {{- include "common.tplvalues.render" (dict "value" . "context" $) | nindent 8 }}
+      {{- end }}
+      labels:
+        {{- include "common.labels.pod" . | nindent 8 }}
+    spec:
+      {{- with (include "common.pod.imagePullSecrets" .) }}
+      {{- . | nindent 6 }}
+      {{- end }}
+      serviceAccountName: {{ include "common.names.serviceAccountName" . }}
+      {{ include "common.pod.automountServiceAccountToken" . }}
+      securityContext:
+        {{- include "common.securityContext.pod" . | nindent 8 }}
+      terminationGracePeriodSeconds: {{ int .Values.terminationGracePeriodSeconds }}
+      {{- $volumes := list (include "common.pvc.volume" (dict "context" $ "name" "data" "statefulset" true)) }}
+      {{- if $initdbCM }}
+      {{- $volumes = append $volumes (printf "- name: initdb\n  configMap:\n    name: %s" $initdbCM) }}
+      {{- end }}
+      {{- $volumes = append $volumes (include "common.pod.extraVolumes" .) }}
+      {{- with (without $volumes "" | join "\n") }}
+      volumes:
+        {{- . | nindent 8 }}
+      {{- end }}
+      {{- with (include "common.pod.hostAliases" .) }}
+      {{- . | nindent 6 }}
+      {{- end }}
+      {{- with (include "common.pod.extraInitContainers" .) }}
+      initContainers:
+        {{- . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: {{ .Chart.Name }}
+          securityContext:
+            {{- include "common.securityContext.container" . | nindent 12 }}
+          image: {{ include "common.images.image" . | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          {{- with .Values.parameters }}
+          args:
+            - postgres
+            {{- range $k, $v := . }}
+            - "-c"
+            - {{ printf "%s=%v" $k $v | quote }}
+            {{- end }}
+          {{- end }}
+          env:
+            - name: POSTGRES_USER
+              value: {{ .Values.auth.username | quote }}
+            {{- with .Values.auth.database }}
+            - name: POSTGRES_DB
+              value: {{ . | quote }}
+            {{- end }}
+            {{- include "common.secrets.envVar" (dict
+                  "name" "POSTGRES_PASSWORD"
+                  "secretName" (include "postgresql.secretName" .)
+                  "key" (include "common.secrets.key" (dict "key" "password" "existingSecret" .Values.auth.existingSecret "existingSecretKeys" .Values.auth.existingSecretKeys))) | nindent 12 }}
+            {{- /* Subpasta do volume: o initdb cria o diretório com o UID do pod e
+                   permissão 0700, e a raiz do volume pode ter lost+found */}}
+            - name: PGDATA
+              value: /var/lib/postgresql/data/pgdata
+            - name: PGPORT
+              value: {{ .Values.containerPort | quote }}
+            {{- with .Values.initdb.args }}
+            - name: POSTGRES_INITDB_ARGS
+              value: {{ . | quote }}
+            {{- end }}
+            {{- with (include "common.container.extraEnv" .) }}
+            {{- . | nindent 12 }}
+            {{- end }}
+          {{- with (include "common.container.extraEnvFrom" .) }}
+          envFrom:
+            {{- . | nindent 12 }}
+          {{- end }}
+          ports:
+            - name: postgresql
+              containerPort: {{ .Values.containerPort }}
+              protocol: TCP
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/postgresql/data
+            {{- /* Scripts do chart: um subPath por arquivo, para não esconder os
+                   scripts da própria imagem (o 10_postgis.sh da postgis/postgis).
+                   ConfigMap existente: as chaves não são conhecidas no render,
+                   então ele substitui o diretório inteiro. */}}
+            {{- if .Values.initdb.scriptsConfigMap }}
+            - name: initdb
+              mountPath: /docker-entrypoint-initdb.d
+              readOnly: true
+            {{- else }}
+            {{- range $file, $_ := .Values.initdb.scripts }}
+            - name: initdb
+              mountPath: /docker-entrypoint-initdb.d/{{ $file }}
+              subPath: {{ $file }}
+              readOnly: true
+            {{- end }}
+            {{- end }}
+            {{- with (include "common.container.extraVolumeMounts" .) }}
+            {{- . | nindent 12 }}
+            {{- end }}
+          {{- with (include "common.container.probes" (dict "context" $ "defaults" (include "postgresql.probes.defaults" .))) }}
+          {{- . | nindent 10 }}
+          {{- end }}
+          {{- /* O Kubernetes manda SIGTERM, que no PostgreSQL é o desligamento
+                 "smart" (espera os clientes saírem). O preStop pede o "fast"
+                 (o STOPSIGNAL SIGINT da imagem), para não estourar o prazo e
+                 terminar com SIGKILL e recuperação na próxima subida. */}}
+          lifecycle:
+            preStop:
+              exec:
+                command: ["pg_ctl", "stop", "-m", "fast", "-w", "-t", "{{ sub (int .Values.terminationGracePeriodSeconds) 5 | max 1 }}"]
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+        {{- with (include "common.pod.extraContainers" .) }}
+        {{- . | nindent 8 }}
+        {{- end }}
+      {{- with (include "common.pod.scheduling" .) }}
+      {{- . | nindent 6 }}
+      {{- end }}
+  {{- with (include "common.pvc.volumeClaimTemplate" (dict "context" $ "name" "data")) }}
+  volumeClaimTemplates:
+    {{- . | nindent 4 }}
+  {{- end }}

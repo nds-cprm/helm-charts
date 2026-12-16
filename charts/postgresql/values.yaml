@@ -1,0 +1,193 @@
+# Default values for postgresql.
+#
+# PostgreSQL para DESENVOLVIMENTO E TESTES: uma instância, sem replicação,
+# backup, pooler nem tuning. Não use em produção.
+
+# Número de réplicas: 0 ou 1 (o render falha acima disso). 0 para o banco sem
+# desinstalar (os dados ficam no PVC).
+replicaCount: 1
+
+global:
+  # Registry que substitui o de todas as imagens do chart (mirror, proxy cache,
+  # registry interno do OpenShift). Ex.: harbor.example.org/dockerhub
+  # docker.io/postgres -> <imageRegistry>/postgres
+  # Vale também para o busybox do helm test; não altera extraContainers.
+  imageRegistry: ""
+  # Segredos de pull usados por todos os pods do chart (inclusive o helm test),
+  # somados a imagePullSecrets.
+  imagePullSecrets: []
+  openshift:
+    # Adapta o securityContext ao OpenShift/OKD, removendo runAsUser, runAsGroup,
+    # fsGroup e seLinuxOptions (a SCC restricted-v2 atribui esses valores).
+    #   auto: detecta pela API security.openshift.io/v1 (padrão)
+    #   force: sempre adapta (útil com "helm template" fora do cluster)
+    #   disabled: nunca adapta
+    adaptSecurityContext: auto
+
+# Imagem oficial do PostgreSQL. Para PostGIS, troque por
+#   repository: docker.io/postgis/postgis
+#   tag: "18-3.6"
+# (a postgis/postgis só publica imagens linux/amd64).
+image:
+  repository: docker.io/postgres
+  pullPolicy: IfNotPresent
+  # Padrão: appVersion do chart. Sempre entre aspas ("16" sem aspas é número).
+  tag: ""
+
+imagePullSecrets: []
+nameOverride: ""
+fullnameOverride: ""
+
+# Usuário, banco e senha criados na inicialização (POSTGRES_USER, POSTGRES_DB e
+# POSTGRES_PASSWORD da imagem). O usuário é superusuário. Só valem na primeira
+# subida, com o volume vazio: depois, trocar estes valores não muda o banco.
+auth:
+  username: postgres
+  # Banco criado na inicialização. Vazio: o mesmo nome do usuário.
+  database: ""
+  # Senha, gravada no Secret <fullname> (chave "password", com
+  # helm.sh/resource-policy: keep). Vazia: gerada na instalação e mantida nos
+  # upgrades. Com "helm template" ou Argo CD, informe a senha ou use
+  # existingSecret (a geração depende de lookup no cluster).
+  password: ""
+  # Secret já existente com a senha (aceita tpl); o chart não cria nenhum.
+  existingSecret: ""
+  # Chave da senha no Secret existente, se não for "password".
+  existingSecretKeys: {}
+  #   password: postgres-password
+
+initdb:
+  # Argumentos extras do initdb (POSTGRES_INITDB_ARGS).
+  args: ""
+  # args: "--locale=pt_BR.UTF-8 --encoding=UTF8"   # a imagem só traz en_US.UTF-8 e C.UTF-8
+  # Scripts (.sh ou .sql) rodados em ordem alfabética na primeira subida,
+  # com o volume vazio. Criam o ConfigMap <fullname>-initdb, montado em
+  # /docker-entrypoint-initdb.d. O conteúdo passa por tpl.
+  scripts: {}
+  #   01-extensions.sql: |
+  #     CREATE EXTENSION IF NOT EXISTS pgcrypto;
+  # ConfigMap já existente com os scripts (aceita tpl). Tem precedência sobre scripts.
+  scriptsConfigMap: ""
+
+# Parâmetros do postgresql.conf, passados como "-c chave=valor".
+parameters: {}
+#   max_connections: 200
+#   shared_buffers: 256MB
+#   log_min_duration_statement: 1000
+
+serviceAccount:
+  # Specifies whether a service account should be created
+  create: true
+  # Annotations to add to the service account
+  annotations: {}
+  # The name of the service account to use.
+  # If not set and create is true, a name is generated using the fullname template
+  name: ""
+
+# O PostgreSQL não chama a API do Kubernetes.
+automountServiceAccountToken: false
+
+podAnnotations: {}
+
+# Labels extras dos pods (aceitam tpl). Os pods já recebem
+# app.kubernetes.io/name, instance, version e managed-by; chaves iguais a
+# essas são ignoradas.
+podLabels: {}
+
+# securityContext do pod. Combinado com os defaults da biblioteca common:
+#   runAsNonRoot: true
+#   seccompProfile: {type: RuntimeDefault}
+#   fsGroupChangePolicy: OnRootMismatch
+# Não fixe runAsUser/fsGroup: no OpenShift/OKD eles são removidos (ver
+# global.openshift). A imagem declara o usuário pelo nome (USER postgres não
+# existe; ela sobe como root e troca de usuário), então fora do OpenShift
+# informe um UID: o runAsNonRoot não aceita imagem sem UID numérico não-root.
+# O fsGroup deixa o volume gravável pelo UID do pod.
+podSecurityContext:
+  runAsUser: 999
+  runAsGroup: 999
+  fsGroup: 999
+
+# securityContext do container. Defaults da biblioteca common:
+#   allowPrivilegeEscalation: false
+#   capabilities: {drop: [ALL]}
+# Para rodar com o filesystem da imagem somente leitura, veja o exemplo
+# "Filesystem somente leitura" no README.
+securityContext: {}
+
+# Prazo para o desligamento. O preStop roda "pg_ctl stop -m fast" com este
+# prazo menos 5 s.
+terminationGracePeriodSeconds: 60
+
+extraHosts: []
+
+# Variáveis de ambiente extras do container, no formato do Kubernetes
+# (aceita valueFrom de ConfigMap/Secret). Os valores passam por "tpl".
+extraEnv: []
+# - name: TZ
+#   value: America/Sao_Paulo
+
+extraEnvFrom: []
+
+# Volumes extras do pod. Os valores passam por "tpl".
+extraVolumes: []
+# - name: run            # necessário com readOnlyRootFilesystem: true (ver README)
+#   emptyDir: {}
+
+extraVolumeMounts: []
+# - name: run
+#   mountPath: /var/run/postgresql
+
+extraInitContainers: []
+extraContainers: []
+
+# Probes do container. Padrão das três: exec "pg_isready -h 127.0.0.1 -U
+# <auth.username>" (o servidor temporário da inicialização não escuta em TCP,
+# então o pod só fica pronto depois dos scripts de initdb).
+#   startupProbe:   periodSeconds 5, failureThreshold 60 (até 5 min)
+#   livenessProbe:  periodSeconds 10, failureThreshold 6
+#   readinessProbe: periodSeconds 10, failureThreshold 3
+# Os campos informados substituem os do padrão, chave a chave. Outro handler
+# substitui o padrão inteiro. enabled: false desliga a probe.
+livenessProbe: {}
+readinessProbe: {}
+startupProbe: {}
+#   failureThreshold: 120   # initdb com scripts demorados
+
+# Porta em que o PostgreSQL escuta (PGPORT; porta nomeada "postgresql").
+containerPort: 5432
+
+service:
+  type: ClusterIP
+  # Porta exposta pelo Service (encaminha para a porta "postgresql").
+  port: 5432
+
+# Volume de dados, montado em /var/lib/postgresql/data (PGDATA na subpasta
+# pgdata). Com enabled: true, vem do volumeClaimTemplate do StatefulSet (PVC
+# data-<fullname>-0, que o "helm uninstall" não apaga). Com enabled: false, é
+# um emptyDir: os dados se perdem quando o pod é recriado.
+# storageClass: "" usa a classe padrão; "-" gera storageClassName: "".
+# O volumeClaimTemplates é imutável: mudar estes campos depois da instalação
+# faz o "helm upgrade" falhar.
+persistence:
+  enabled: true
+  existingClaim: ""
+  storageClass: ""
+  accessModes:
+    - ReadWriteOnce
+  size: 2Gi
+  annotations: {}
+  emptyDir: {}
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 256Mi
+  # limits:
+  #   memory: 1Gi
+
+nodeSelector: {}
+
+tolerations: []
+
+affinity: {}
