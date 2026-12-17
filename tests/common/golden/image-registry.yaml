@@ -169,6 +169,12 @@ spec:
         - name: config
           configMap:
             name: ci-fixture-config
+        - name: tmp
+          emptyDir: {}
+        - name: run
+          emptyDir:
+            medium: Memory
+            sizeLimit: 16Mi
       initContainers:
         - command:
           - sh
@@ -220,6 +226,7 @@ spec:
             capabilities:
               drop:
               - ALL
+            readOnlyRootFilesystem: true
           env:
             - name: APP_PASSWORD
               valueFrom:
@@ -235,6 +242,10 @@ spec:
           volumeMounts:
             - name: config
               mountPath: /config
+            - name: tmp
+              mountPath: /tmp
+            - name: run
+              mountPath: /var/run/app
           livenessProbe:
             httpGet:
               path: /healthz
@@ -251,6 +262,7 @@ spec:
             capabilities:
               drop:
               - ALL
+            readOnlyRootFilesystem: true
 ---
 apiVersion: apps/v1
 kind: StatefulSet
@@ -303,6 +315,7 @@ spec:
             capabilities:
               drop:
               - ALL
+            readOnlyRootFilesystem: true
         - image: docker.io/library/busybox:1.38
           name: sidecar
           securityContext:
@@ -310,6 +323,7 @@ spec:
             capabilities:
               drop:
               - ALL
+            readOnlyRootFilesystem: true
 ---
 ---
 ---

@@ -1,79 +1,151 @@
+{{- include "activemq.validate" . }}
+{{- $auth := .Values.auth }}
+{{- $secretName := include "activemq.secretName" . }}
+{{- /* Filesystem da imagem somente leitura (padrão da common): ver activemq.writableDirs */}}
+{{- $rw := dict "context" $ "dirs" (include "activemq.writableDirs" .) }}
+{{- /* conf do chart (não substituído por extraVolumeMounts): o copy-conf o preenche */}}
+{{- $conf := include "common.container.writableVolumeMounts" (dict "context" $ "dirs" (list (dict "name" "conf" "mountPath" "/opt/apache-activemq/conf"))) }}
+{{- $image := include "common.images.image" . }}
 apiVersion: apps/v1
 kind: StatefulSet
 metadata:
-  name: {{ include "activemq.fullname" . }}
+  name: {{ include "common.names.fullname" . }}
   labels:
-    {{- include "activemq.labels" . | nindent 4 }}
+    {{- include "common.labels.standard" . | nindent 4 }}
 spec:
-  {{- if not .Values.autoscaling.enabled }}
-  replicas: {{ .Values.replicaCount }}
-  {{- end }}
+  replicas: {{ int .Values.replicaCount }}
+  # Imutável: o mesmo nome da 0.1.x (o Service principal).
+  serviceName: {{ include "common.names.fullname" . }}
   selector:
     matchLabels:
-      {{- include "activemq.selectorLabels" . | nindent 6 }}
-  serviceName: {{ include "activemq.fullname" . }}
-  # minReadySeconds: 10 # by default is 0
+      {{- include "common.labels.matchLabels" . | nindent 6 }}
   template:
     metadata:
-      {{- with .Values.podAnnotations }}
       annotations:
-        {{- toYaml . | nindent 8 }}
-      {{- end }}
-      labels:
-        {{- include "activemq.labels" . | nindent 8 }}
-        {{- with .Values.podLabels }}
-        {{- toYaml . | nindent 8 }}
+        {{- include "common.annotations.checksum" (dict "context" $ "files" (list "secret.yaml")) | nindent 8 }}
+        {{- with .Values.podAnnotations }}
+        {{- include "common.tplvalues.render" (dict "value" . "context" $) | nindent 8 }}
         {{- end }}
+      labels:
+        {{- include "common.labels.pod" . | nindent 8 }}
     spec:
-      {{- with .Values.imagePullSecrets }}
-      imagePullSecrets:
-        {{- toYaml . | nindent 8 }}
+      {{- with (include "common.pod.imagePullSecrets" .) }}
+      {{- . | nindent 6 }}
       {{- end }}
-      serviceAccountName: {{ include "activemq.serviceAccountName" . }}
+      serviceAccountName: {{ include "common.names.serviceAccountName" . }}
+      {{ include "common.pod.automountServiceAccountToken" . }}
       securityContext:
-        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+        {{- include "common.securityContext.pod" . | nindent 8 }}
+      terminationGracePeriodSeconds: {{ int .Values.terminationGracePeriodSeconds }}
+      volumes:
+        {{- /* vazio com o PVC do volumeClaimTemplate; emptyDir ou existingClaim nos outros casos */}}
+        {{- with (include "common.pvc.volume" (dict "context" $ "name" "data" "statefulset" true)) }}
+        {{- . | nindent 8 }}
+        {{- end }}
+        {{- with (include "common.pod.writableVolumes" $rw) }}
+        {{- . | nindent 8 }}
+        {{- end }}
+        {{- with (include "common.pod.extraVolumes" .) }}
+        {{- . | nindent 8 }}
+        {{- end }}
+      {{- with (include "common.pod.hostAliases" .) }}
+      {{- . | nindent 6 }}
+      {{- end }}
+      {{- $extraInit := include "common.pod.extraInitContainers" . }}
+      {{- if or $conf $extraInit }}
+      initContainers:
+        {{- if $conf }}
+        # Copia a configuração da imagem para o volume (o filesystem da imagem é
+        # somente leitura, e o entrypoint aplica as credenciais com sed -i). O
+        # entrypoint troca o usuário do console só no users.properties; sem
+        # trocar também no groups.properties, um usuário diferente de "admin"
+        # autentica, mas recebe 403.
+        - name: copy-conf
+          image: {{ $image | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          securityContext:
+            {{- include "common.securityContext.container" . | nindent 12 }}
+          command:
+            - sh
+            - -ec
+            - |
+              cp -r /opt/apache-activemq/conf/. /mnt/conf/
+              if [ -n "${ACTIVEMQ_WEB_USER:-}" ]; then
+                sed -i "s/^admins=.*/admins=${ACTIVEMQ_WEB_USER}/" /mnt/conf/groups.properties
+              fi
+          {{- with $auth.web.username }}
+          env:
+            - name: ACTIVEMQ_WEB_USER
+              value: {{ . | quote }}
+          {{- end }}
+          volumeMounts:
+            - name: conf
+              mountPath: /mnt/conf
+          {{- with (include "common.resources.auxiliary" (dict "params" dict)) }}
+          resources:
+            {{- . | nindent 12 }}
+          {{- end }}
+        {{- end }}
+        {{- with $extraInit }}
+        {{- . | nindent 8 }}
+        {{- end }}
+      {{- end }}
       containers:
         - name: {{ .Chart.Name }}
           securityContext:
-            {{- toYaml .Values.securityContext | nindent 12 }}
-          image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
+            {{- include "common.securityContext.container" . | nindent 12 }}
+          image: {{ $image | quote }}
           imagePullPolicy: {{ .Values.image.pullPolicy }}
+          {{- $env := list }}
+          {{- range $k := list "web" "connection" "jmx" }}
+          {{- $a := index $auth $k }}
+          {{- if $a.username }}
+          {{- $var := printf "ACTIVEMQ_%s" (upper $k) }}
+          {{- $env = append $env (printf "- name: %s_USER\n  value: %s" $var ($a.username | quote)) }}
+          {{- $env = append $env (include "common.secrets.envVar" (dict "name" (printf "%s_PASSWORD" $var) "secretName" $secretName "key" (include "activemq.secretKey" (dict "context" $ "key" (printf "%s-password" $k))))) }}
+          {{- end }}
+          {{- end }}
+          {{- with .Values.heapOptions }}
+          {{- $env = append $env (printf "- name: ACTIVEMQ_OPTS_MEMORY\n  value: %s" (. | quote)) }}
+          {{- end }}
+          {{- $env = append $env (include "common.container.extraEnv" .) }}
+          {{- with (without $env "" | join "\n") }}
+          env:
+            {{- . | nindent 12 }}
+          {{- end }}
+          {{- with (include "common.container.extraEnvFrom" .) }}
+          envFrom:
+            {{- . | nindent 12 }}
+          {{- end }}
+          {{- /* Portas fixas na configuração da imagem (conf/jetty.xml e conf/activemq.xml) */}}
           ports:
             - name: http
-              containerPort: {{ .Values.service.port }}
+              containerPort: 8161
               protocol: TCP
-            - name: jms
+            - name: openwire
               containerPort: 61616
               protocol: TCP
-          livenessProbe:
-            exec:
-              command:
-                - sh
-                - "-c"
-                - "/opt/apache-activemq/bin/activemq status | grep -i 'is running'"
+          volumeMounts:
+            - name: data
+              mountPath: /opt/apache-activemq/data
+            {{- with (include "common.container.writableVolumeMounts" $rw) }}
+            {{- . | nindent 12 }}
+            {{- end }}
+            {{- with (include "common.container.extraVolumeMounts" .) }}
+            {{- . | nindent 12 }}
+            {{- end }}
+          {{- with (include "common.container.probes" (dict "context" $ "defaults" (include "activemq.probes.defaults" .))) }}
+          {{- . | nindent 10 }}
+          {{- end }}
           resources:
             {{- toYaml .Values.resources | nindent 12 }}
-          # volumeMounts:
-          # - name: data
-          #   mountPath: $ACTIVEMQ_HOME/data
-        {{- with .Values.nodeSelector }}
-        nodeSelector:
-          {{- toYaml . | nindent 8 }}
+        {{- with (include "common.pod.extraContainers" .) }}
+        {{- . | nindent 8 }}
         {{- end }}
-        {{- with .Values.affinity }}
-        affinity:
-          {{- toYaml . | nindent 8 }}
-        {{- end }}
-        {{- with .Values.tolerations }}
-        tolerations:
-          {{- toYaml . | nindent 8 }}
-        {{- end }}
-    # volumeClaimTemplates:
-    # - metadata:
-    #     name: data
-    #   spec:
-    #     accessModes: [ "ReadWriteOnce" ]
-    #     storageClassName: "my-storage-class"
-    #     resources:
-    #       requests:
-    #         storage: 1Gi
+      {{- with (include "common.pod.scheduling" .) }}
+      {{- . | nindent 6 }}
+      {{- end }}
+  {{- with (include "common.pvc.volumeClaimTemplate" (dict "context" $ "name" "data")) }}
+  volumeClaimTemplates:
+    {{- . | nindent 4 }}
+  {{- end }}

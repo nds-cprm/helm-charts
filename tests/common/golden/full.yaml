@@ -233,6 +233,12 @@ spec:
         - name: config
           configMap:
             name: full-config
+        - name: tmp
+          emptyDir: {}
+        - name: run
+          emptyDir:
+            medium: Memory
+            sizeLimit: 16Mi
         - emptyDir: {}
           name: extra
       containers:
@@ -269,6 +275,10 @@ spec:
           volumeMounts:
             - name: config
               mountPath: /config
+            - name: tmp
+              mountPath: /tmp
+            - name: run
+              mountPath: /var/run/app
             - mountPath: /extra
               name: extra
           livenessProbe:
@@ -402,6 +412,7 @@ spec:
             capabilities:
               drop:
               - ALL
+            readOnlyRootFilesystem: true
           env:
             - name: WORKER_ONLY
               value: "yes"

@@ -7,6 +7,9 @@ livenessProbe:
 readinessProbe:
   httpGet: {path: /ready, port: 8080}
 ` }}
+{{- /* Diretórios graváveis (rootfs somente leitura); o 2º com opções do emptyDir */}}
+{{- $dirs := list (dict "name" "tmp" "mountPath" "/tmp") (dict "name" "run" "mountPath" "/var/run/app" "emptyDir" (dict "medium" "Memory" "sizeLimit" "16Mi")) }}
+{{- $rw := dict "context" $ "dirs" $dirs }}
 {{- $secretName := include "common.secrets.name" (dict "context" $ "nameSuffix" "auth" "existingSecret" $auth.existingSecret) }}
 apiVersion: apps/v1
 kind: Deployment
@@ -45,6 +48,9 @@ spec:
         - name: config
           configMap:
             name: {{ include "common.names.fullname" . }}-config
+        {{- with (include "common.pod.writableVolumes" $rw) }}
+        {{- . | nindent 8 }}
+        {{- end }}
         {{- with (include "common.pod.extraVolumes" .) }}
         {{- . | nindent 8 }}
         {{- end }}
@@ -84,6 +90,9 @@ spec:
           volumeMounts:
             - name: config
               mountPath: /config
+            {{- with (include "common.container.writableVolumeMounts" $rw) }}
+            {{- . | nindent 12 }}
+            {{- end }}
             {{- with (include "common.container.extraVolumeMounts" .) }}
             {{- . | nindent 12 }}
             {{- end }}

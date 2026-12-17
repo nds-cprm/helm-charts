@@ -21,3 +21,9 @@
 .idea/
 *.tmproj
 .vscode/
+# Values por ambiente e arquivos soltos
+values.*.yaml
+values.*.yml
+manifest*.yaml
+draft/
+*.tar.gz

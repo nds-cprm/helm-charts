@@ -1,0 +1,19 @@
+# Diretórios graváveis substituídos por extraVolumeMounts: o /tmp (com barra
+# final) e o /var/run/app (mountPath com tpl) saem dos volumes do chart; o
+# /extra não coincide com nenhum e não muda nada.
+extraVolumes:
+  - name: tmp-grande
+    emptyDir:
+      sizeLimit: 2Gi
+  - name: run-pvc
+    persistentVolumeClaim:
+      claimName: "{{ .Release.Name }}-run"
+  - name: extra
+    emptyDir: {}
+extraVolumeMounts:
+  - name: tmp-grande
+    mountPath: /tmp/
+  - name: run-pvc
+    mountPath: '{{ printf "/var/run/%s" "app" }}'
+  - name: extra
+    mountPath: /extra

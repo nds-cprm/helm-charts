@@ -184,6 +184,12 @@ spec:
         - name: config
           configMap:
             name: ci-fixture-config
+        - name: tmp
+          emptyDir: {}
+        - name: run
+          emptyDir:
+            medium: Memory
+            sizeLimit: 16Mi
         - name: data
           persistentVolumeClaim:
             claimName: ci-legado
@@ -198,6 +204,7 @@ spec:
             capabilities:
               drop:
               - ALL
+            readOnlyRootFilesystem: true
           env:
             - name: APP_PASSWORD
               valueFrom:
@@ -213,6 +220,10 @@ spec:
           volumeMounts:
             - name: config
               mountPath: /config
+            - name: tmp
+              mountPath: /tmp
+            - name: run
+              mountPath: /var/run/app
             - name: data
               mountPath: /data
             - name: cache
@@ -282,6 +293,7 @@ spec:
             capabilities:
               drop:
               - ALL
+            readOnlyRootFilesystem: true
 ---
 ---
 ---

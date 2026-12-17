@@ -1,0 +1,106 @@
+# Exercita todos os recursos opcionais do chart (usado pelo ct e pelo kubeconform no CI)
+global:
+  imageRegistry: mirror.gcr.io
+  imagePullSecrets:
+    - registry-global
+imagePullSecrets:
+  - name: registry-cred
+auth:
+  web:
+    username: console
+    password: webpw
+  connection:
+    username: jms
+    password: jmspw
+  jmx:
+    username: jmx
+    password: ""
+serviceAccount:
+  create: true
+  annotations:
+    example.org/role: broker
+podAnnotations:
+  example.org/release: "{{ .Release.Name }}"
+podLabels:
+  example.org/team: geo
+heapOptions: "-Xms256M -Xmx512M"
+extraHosts:
+  - ip: 10.0.0.5
+    hostnames: [db.local]
+extraEnv:
+  - name: TZ
+    value: America/Sao_Paulo
+extraEnvFrom:
+  - configMapRef:
+      name: activemq-env
+# Substitui o emptyDir do chart em /tmp (exemplo do README); conf e
+# /opt/apache-activemq/tmp continuam com os do chart.
+extraVolumes:
+  - name: tmp-memoria
+    emptyDir:
+      medium: Memory
+      sizeLimit: 64Mi
+extraVolumeMounts:
+  - name: tmp-memoria
+    mountPath: /tmp
+extraInitContainers:
+  - name: hello
+    image: docker.io/library/busybox:1.38
+    command: ["true"]
+    securityContext:
+      runAsUser: 65534
+extraContainers:
+  - name: sidecar
+    image: docker.io/library/busybox:1.38
+    command: ["sh", "-c", "while true; do sleep 3600; done"]
+    securityContext:
+      runAsUser: 65534
+readinessProbe:
+  periodSeconds: 5
+startupProbe:
+  failureThreshold: 120
+service:
+  type: NodePort
+  port: 80
+  nodePorts:
+    openwire: 31616
+ingress:
+  enabled: true
+  className: nginx
+  annotations:
+    example.org/ingress: "true"
+  hosts:
+    - host: activemq.example.org
+      paths:
+        - path: /admin
+          pathType: Prefix
+  tls:
+    - secretName: activemq-tls
+      hosts: [activemq.example.org]
+persistence:
+  storageClass: standard
+  size: 2Gi
+  annotations:
+    example.org/backup: "true"
+resources:
+  requests:
+    cpu: 100m
+    memory: 512Mi
+  limits:
+    memory: 1Gi
+nodeSelector:
+  kubernetes.io/os: linux
+tolerations:
+  - key: dedicated
+    operator: Equal
+    value: broker
+    effect: NoSchedule
+affinity:
+  nodeAffinity:
+    preferredDuringSchedulingIgnoredDuringExecution:
+      - weight: 1
+        preference:
+          matchExpressions:
+            - key: kubernetes.io/arch
+              operator: In
+              values: [amd64]

@@ -1,0 +1,732 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "activemq-classic",
+  "description": "Values do chart activemq-classic. Chaves desconhecidas são aceitas (uso como subchart).",
+  "type": "object",
+  "required": [
+    "image",
+    "service",
+    "auth"
+  ],
+  "definitions": {
+    "port": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 65535
+    },
+    "stringMap": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
+    "labelMap": {
+      "description": "Valores numéricos e booleanos são convertidos para string pelo chart.",
+      "type": "object",
+      "additionalProperties": {
+        "type": [
+          "string",
+          "number",
+          "boolean"
+        ]
+      }
+    },
+    "objectList": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "namedList": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "containerList": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "name",
+          "image"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "image": {
+            "type": "string",
+            "minLength": 1
+          },
+          "securityContext": {
+            "$ref": "#/definitions/containerSecurityContext"
+          }
+        }
+      }
+    },
+    "probe": {
+      "description": "Campos de uma probe do Kubernetes, mais enabled. Um handler substitui o padrão do chart.",
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "httpGet": {
+          "type": "object"
+        },
+        "tcpSocket": {
+          "type": "object"
+        },
+        "exec": {
+          "type": "object"
+        },
+        "grpc": {
+          "type": "object"
+        },
+        "initialDelaySeconds": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "periodSeconds": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "timeoutSeconds": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "successThreshold": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "failureThreshold": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "intOrPercent": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 0
+        },
+        {
+          "type": "string",
+          "pattern": "^([0-9]+%?)?$"
+        }
+      ]
+    },
+    "podSecurityContext": {
+      "description": "Compatível com a SCC restricted-v2 (OpenShift/OKD) e o Pod Security restricted: nada roda como root. No OpenShift, runAsUser, runAsGroup e fsGroup são removidos e a SCC atribui o UID.",
+      "type": "object",
+      "properties": {
+        "runAsNonRoot": {
+          "enum": [
+            true
+          ]
+        },
+        "runAsUser": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "runAsGroup": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "fsGroup": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "seccompProfile": {
+          "type": "object",
+          "properties": {
+            "type": {
+              "enum": [
+                "RuntimeDefault",
+                "Localhost"
+              ],
+              "description": "restricted-v2/PSS restricted não aceitam Unconfined."
+            }
+          }
+        }
+      }
+    },
+    "containerSecurityContext": {
+      "description": "Compatível com a SCC restricted-v2 (OpenShift/OKD) e o Pod Security restricted.",
+      "type": "object",
+      "properties": {
+        "privileged": {
+          "enum": [
+            false
+          ]
+        },
+        "allowPrivilegeEscalation": {
+          "enum": [
+            false
+          ]
+        },
+        "runAsNonRoot": {
+          "enum": [
+            true
+          ]
+        },
+        "runAsUser": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "runAsGroup": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "readOnlyRootFilesystem": {
+          "type": "boolean"
+        },
+        "capabilities": {
+          "type": "object",
+          "properties": {
+            "add": {
+              "type": "array",
+              "items": {
+                "enum": [
+                  "NET_BIND_SERVICE"
+                ]
+              },
+              "description": "Só NET_BIND_SERVICE é aceita pela restricted-v2."
+            },
+            "drop": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "seccompProfile": {
+          "type": "object",
+          "properties": {
+            "type": {
+              "enum": [
+                "RuntimeDefault",
+                "Localhost"
+              ],
+              "description": "restricted-v2/PSS restricted não aceitam Unconfined."
+            }
+          }
+        }
+      }
+    },
+    "quantity": {
+      "description": "Quantidade do Kubernetes, como 200Mi ou 5Gi.",
+      "type": "string",
+      "pattern": "^[0-9]+(\\.[0-9]+)?([EPTGMK]i?|[eE][0-9]+|m|k)?$"
+    }
+  },
+  "properties": {
+    "global": {
+      "type": "object",
+      "properties": {
+        "imageRegistry": {
+          "type": "string"
+        },
+        "imagePullSecrets": {
+          "type": "array",
+          "items": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "object",
+                "required": [
+                  "name"
+                ]
+              }
+            ]
+          }
+        },
+        "openshift": {
+          "type": "object",
+          "properties": {
+            "adaptSecurityContext": {
+              "enum": [
+                "auto",
+                "force",
+                "disabled"
+              ]
+            }
+          }
+        }
+      }
+    },
+    "replicaCount": {
+      "description": "Um broker só: mais de uma réplica seriam brokers independentes atrás do mesmo Service.",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 1
+    },
+    "image": {
+      "type": "object",
+      "required": [
+        "repository"
+      ],
+      "properties": {
+        "registry": {
+          "type": "string"
+        },
+        "repository": {
+          "type": "string",
+          "minLength": 1
+        },
+        "tag": {
+          "description": "Use aspas: sem elas, 16 vira um número e 16.10, o número 16.1.",
+          "type": "string"
+        },
+        "digest": {
+          "type": "string"
+        },
+        "pullPolicy": {
+          "enum": [
+            "Always",
+            "IfNotPresent",
+            "Never"
+          ]
+        }
+      }
+    },
+    "imagePullSecrets": {
+      "type": "array",
+      "items": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "object",
+            "required": [
+              "name"
+            ]
+          }
+        ]
+      }
+    },
+    "nameOverride": {
+      "type": "string"
+    },
+    "fullnameOverride": {
+      "type": "string"
+    },
+    "auth": {
+      "description": "Credenciais. Usuário vazio: sem autenticação (web: admin/admin da imagem). Senha vazia: gerada.",
+      "type": "object",
+      "properties": {
+        "web": {
+          "type": "object",
+          "description": "Console web (8161).",
+          "properties": {
+            "username": {
+              "type": "string",
+              "pattern": "^[^\\s/=:]*$"
+            },
+            "password": {
+              "type": "string",
+              "pattern": "^[^/&\\\\\\s]*$",
+              "description": "Sem /, &, \\ nem espaços: o entrypoint da imagem aplica a senha com sed."
+            }
+          }
+        },
+        "connection": {
+          "type": "object",
+          "description": "Clientes (OpenWire, AMQP, STOMP, MQTT, WS).",
+          "properties": {
+            "username": {
+              "type": "string",
+              "pattern": "^[^\\s/=:]*$"
+            },
+            "password": {
+              "type": "string",
+              "pattern": "^[^/&\\\\\\s]*$",
+              "description": "Sem /, &, \\ nem espaços: o entrypoint da imagem aplica a senha com sed."
+            }
+          }
+        },
+        "jmx": {
+          "type": "object",
+          "description": "JMX remoto.",
+          "properties": {
+            "username": {
+              "type": "string",
+              "pattern": "^[^\\s/=:]*$"
+            },
+            "password": {
+              "type": "string",
+              "pattern": "^[^/&\\\\\\s]*$",
+              "description": "Sem /, &, \\ nem espaços: o entrypoint da imagem aplica a senha com sed."
+            }
+          }
+        },
+        "existingSecret": {
+          "type": "string"
+        },
+        "existingSecretKeys": {
+          "type": "object",
+          "properties": {
+            "web-password": {
+              "type": "string",
+              "minLength": 1
+            },
+            "connection-password": {
+              "type": "string",
+              "minLength": 1
+            },
+            "jmx-password": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        }
+      }
+    },
+    "serviceAccount": {
+      "type": "object",
+      "properties": {
+        "create": {
+          "type": "boolean"
+        },
+        "automount": {
+          "type": "boolean"
+        },
+        "annotations": {
+          "$ref": "#/definitions/stringMap"
+        },
+        "name": {
+          "type": "string"
+        }
+      }
+    },
+    "automountServiceAccountToken": {
+      "type": "boolean"
+    },
+    "podAnnotations": {
+      "$ref": "#/definitions/stringMap"
+    },
+    "podLabels": {
+      "$ref": "#/definitions/labelMap"
+    },
+    "podSecurityContext": {
+      "$ref": "#/definitions/podSecurityContext"
+    },
+    "securityContext": {
+      "$ref": "#/definitions/containerSecurityContext"
+    },
+    "terminationGracePeriodSeconds": {
+      "type": "integer",
+      "minimum": 6
+    },
+    "extraHosts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "ip",
+          "hostnames"
+        ],
+        "properties": {
+          "ip": {
+            "type": "string"
+          },
+          "hostnames": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "extraEnv": {
+      "description": "Lista de EnvVar do Kubernetes (nunca mapa).",
+      "$ref": "#/definitions/namedList"
+    },
+    "extraEnvFrom": {
+      "$ref": "#/definitions/objectList"
+    },
+    "extraVolumes": {
+      "$ref": "#/definitions/namedList"
+    },
+    "extraVolumeMounts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "name",
+          "mountPath"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "mountPath": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "extraInitContainers": {
+      "$ref": "#/definitions/containerList"
+    },
+    "extraContainers": {
+      "$ref": "#/definitions/containerList"
+    },
+    "livenessProbe": {
+      "$ref": "#/definitions/probe"
+    },
+    "readinessProbe": {
+      "$ref": "#/definitions/probe"
+    },
+    "startupProbe": {
+      "$ref": "#/definitions/probe"
+    },
+    "service": {
+      "type": "object",
+      "required": [
+        "port",
+        "openwirePort"
+      ],
+      "properties": {
+        "type": {
+          "enum": [
+            "ClusterIP",
+            "NodePort",
+            "LoadBalancer"
+          ]
+        },
+        "port": {
+          "$ref": "#/definitions/port"
+        },
+        "annotations": {
+          "$ref": "#/definitions/stringMap"
+        },
+        "clusterIP": {
+          "type": "string"
+        },
+        "sessionAffinity": {
+          "enum": [
+            "None",
+            "ClientIP"
+          ]
+        },
+        "sessionAffinityConfig": {
+          "type": "object"
+        },
+        "internalTrafficPolicy": {
+          "enum": [
+            "Cluster",
+            "Local"
+          ]
+        },
+        "externalTrafficPolicy": {
+          "enum": [
+            "Cluster",
+            "Local"
+          ]
+        },
+        "loadBalancerClass": {
+          "type": "string"
+        },
+        "loadBalancerIP": {
+          "type": "string"
+        },
+        "loadBalancerSourceRanges": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "allocateLoadBalancerNodePorts": {
+          "type": "boolean"
+        },
+        "ipFamilyPolicy": {
+          "enum": [
+            "SingleStack",
+            "PreferDualStack",
+            "RequireDualStack"
+          ]
+        },
+        "ipFamilies": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "IPv4",
+              "IPv6"
+            ]
+          }
+        },
+        "openwirePort": {
+          "$ref": "#/definitions/port"
+        },
+        "nodePorts": {
+          "type": "object",
+          "properties": {
+            "http": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 65535
+                },
+                {
+                  "type": "string",
+                  "maxLength": 0
+                }
+              ]
+            },
+            "openwire": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 65535
+                },
+                {
+                  "type": "string",
+                  "maxLength": 0
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    "ingress": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "className": {
+          "type": "string"
+        },
+        "annotations": {
+          "$ref": "#/definitions/stringMap"
+        },
+        "hosts": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "host"
+            ],
+            "properties": {
+              "host": {
+                "type": "string",
+                "minLength": 1
+              },
+              "paths": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "path": {
+                      "type": "string"
+                    },
+                    "pathType": {
+                      "enum": [
+                        "Prefix",
+                        "Exact",
+                        "ImplementationSpecific"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "tls": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "secretName": {
+                "type": "string"
+              },
+              "hosts": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "persistence": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "existingClaim": {
+          "type": "string"
+        },
+        "storageClass": {
+          "description": "\"\" usa a classe padrão do cluster; \"-\" gera storageClassName: \"\".",
+          "type": "string"
+        },
+        "accessModes": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "enum": [
+              "ReadWriteOnce",
+              "ReadOnlyMany",
+              "ReadWriteMany",
+              "ReadWriteOncePod"
+            ]
+          }
+        },
+        "size": {
+          "$ref": "#/definitions/quantity"
+        },
+        "annotations": {
+          "$ref": "#/definitions/stringMap"
+        },
+        "emptyDir": {
+          "type": "object"
+        }
+      },
+      "description": "Volume de dados (volumeClaimTemplate do StatefulSet). Imutável depois da instalação."
+    },
+    "resources": {
+      "type": "object"
+    },
+    "nodeSelector": {
+      "$ref": "#/definitions/stringMap"
+    },
+    "tolerations": {
+      "$ref": "#/definitions/objectList"
+    },
+    "affinity": {
+      "type": "object"
+    },
+    "heapOptions": {
+      "description": "ACTIVEMQ_OPTS_MEMORY (vazio: -Xms64M -Xmx1G da imagem).",
+      "type": "string"
+    }
+  }
+}

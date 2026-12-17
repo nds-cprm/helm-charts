@@ -1,55 +1,192 @@
-# Default values for activemq.
-# This is a YAML-formatted file.
-# Declare variables to be passed into your templates.
+# Default values for activemq-classic.
+#
+# Apache ActiveMQ Classic: um broker, com o console web (8161) e o OpenWire
+# (61616, protocolo JMS) expostos pelo Service.
 
+# Número de réplicas: 0 ou 1 (o render falha acima disso). Mais de uma seriam
+# brokers independentes atrás do mesmo Service: produtor e consumidor poderiam
+# cair em brokers diferentes. 0 desliga o broker sem desinstalar.
 replicaCount: 1
 
+global:
+  # Registry que substitui o de todas as imagens do chart (mirror, proxy cache,
+  # registry interno do OpenShift). Ex.: harbor.example.org/dockerhub
+  # docker.io/ndscprm/activemq-classic -> <imageRegistry>/ndscprm/activemq-classic
+  # Vale também para o busybox do helm test; não altera extraContainers.
+  imageRegistry: ""
+  # Segredos de pull usados por todos os pods do chart (inclusive o helm test),
+  # somados a imagePullSecrets.
+  imagePullSecrets: []
+  openshift:
+    # Adapta o securityContext ao OpenShift/OKD, removendo runAsUser, runAsGroup,
+    # fsGroup e seLinuxOptions (a SCC restricted-v2 atribui esses valores).
+    #   auto: detecta pela API security.openshift.io/v1 (padrão)
+    #   force: sempre adapta (útil com "helm template" fora do cluster)
+    #   disabled: nunca adapta
+    adaptSecurityContext: auto
+
+# apache/activemq-classic + driver JDBC do PostgreSQL
+# (https://github.com/nds-cprm/activemq-classic-oci).
 image:
-  repository: ndscprm/activemq-classic
+  repository: docker.io/ndscprm/activemq-classic
   pullPolicy: IfNotPresent
-  # Overrides the image tag whose default is the chart appVersion.
+  # Padrão: appVersion do chart. Sempre entre aspas.
   tag: ""
 
 imagePullSecrets: []
 nameOverride: ""
 fullnameOverride: ""
 
+# Credenciais, aplicadas pelo entrypoint da imagem na configuração do broker.
+# As senhas ficam no Secret <fullname> (chaves web-password,
+# connection-password e jmx-password). Senha vazia: gerada na instalação e
+# mantida nos upgrades. Com "helm template" ou Argo CD, informe as senhas ou
+# use existingSecret (a geração depende de lookup no cluster).
+auth:
+  # Console web (8161). Usuário vazio: console com admin/admin, o padrão da
+  # imagem (não recomendado).
+  web:
+    username: admin
+    password: ""
+  # Conexões dos clientes (OpenWire, AMQP, STOMP, MQTT, WS). Usuário vazio:
+  # sem autenticação. O GeoServer em cluster conecta sem usuário.
+  connection:
+    username: ""
+    password: ""
+  # JMX remoto. Usuário vazio: só conexões JMX locais.
+  jmx:
+    username: ""
+    password: ""
+  # Secret já existente com as senhas (aceita tpl); o chart não cria nenhum.
+  existingSecret: ""
+  # Chaves no Secret existente, se forem diferentes das padrão.
+  existingSecretKeys: {}
+  #   web-password: console
+  #   connection-password: jms
+
 serviceAccount:
   # Specifies whether a service account should be created
   create: true
-  # Automatically mount a ServiceAccount's API credentials?
-  automount: true
   # Annotations to add to the service account
   annotations: {}
   # The name of the service account to use.
   # If not set and create is true, a name is generated using the fullname template
   name: ""
 
+# O ActiveMQ não chama a API do Kubernetes.
+automountServiceAccountToken: false
+
+# Anotações dos pods (aceitam tpl).
 podAnnotations: {}
+
+# Labels extras dos pods (aceitam tpl). Os pods já recebem
+# app.kubernetes.io/name, instance, version e managed-by; chaves iguais a
+# essas são ignoradas.
 podLabels: {}
 
-podSecurityContext: {}
-  # fsGroup: 2000
+# securityContext do pod. Combinado com os defaults da biblioteca common:
+#   runAsNonRoot: true
+#   seccompProfile: {type: RuntimeDefault}
+#   fsGroupChangePolicy: OnRootMismatch
+# A imagem não declara USER (roda como root), então fora do OpenShift o
+# runAsNonRoot exige um UID: o padrão é 1000 com grupo 0 (os diretórios da
+# imagem são graváveis pelo grupo 0), e o fsGroup 0 deixa o PVC gravável. No
+# OpenShift/OKD os três são removidos (ver global.openshift) e a SCC atribui.
+podSecurityContext:
+  runAsUser: 1000
+  runAsGroup: 0
+  fsGroup: 0
 
+# securityContext do container. Defaults da biblioteca common:
+#   allowPrivilegeEscalation: false
+#   capabilities: {drop: [ALL]}
+#   readOnlyRootFilesystem: true
+# O filesystem da imagem é somente leitura: o chart monta um emptyDir em
+# /opt/apache-activemq/conf (cópia da configuração da imagem),
+# /opt/apache-activemq/tmp e /tmp. Ver "Filesystem somente leitura" no README.
 securityContext: {}
-  # capabilities:
-  #   drop:
-  #   - ALL
-  # readOnlyRootFilesystem: true
-  # runAsNonRoot: true
-  # runAsUser: 1000
 
+# Prazo para o desligamento (o broker fecha o KahaDB ao receber SIGTERM).
+terminationGracePeriodSeconds: 60
+
+# Opções de memória da JVM (ACTIVEMQ_OPTS_MEMORY). Vazio: o padrão da imagem,
+# "-Xms64M -Xmx1G". Ajuste junto com resources.limits.memory.
+heapOptions: ""
+# heapOptions: "-Xms256M -Xmx512M"
+
+# Entradas extras no /etc/hosts do pod.
+extraHosts: []
+  # - ip: 127.0.0.1
+  #   hostnames:
+  #     - localhost.localdomain
+
+# Variáveis de ambiente extras do container, no formato do Kubernetes
+# (aceita valueFrom de ConfigMap/Secret). Os valores passam por "tpl".
+extraEnv: []
+# - name: TZ
+#   value: America/Sao_Paulo
+
+# Carrega todas as chaves de ConfigMaps/Secrets como variáveis de ambiente.
+extraEnvFrom: []
+
+# Volumes extras do pod. Os valores passam por "tpl". Um volume montado em
+# /opt/apache-activemq/conf, /opt/apache-activemq/tmp ou /tmp substitui o
+# emptyDir do chart nesse caminho (em conf, o init container copy-conf deixa
+# de rodar: o volume precisa trazer a configuração completa).
+extraVolumes: []
+# - name: tmp
+#   emptyDir:
+#     sizeLimit: 256Mi
+
+# Pontos de montagem extras no container, para os volumes de extraVolumes.
+extraVolumeMounts: []
+# - name: tmp
+#   mountPath: /tmp
+
+# Init containers extras (rodam depois do copy-conf, em ordem). Cada item recebe
+# os defaults de securityContext do container (allowPrivilegeEscalation: false,
+# capabilities.drop [ALL], readOnlyRootFilesystem: true), combinados com o
+# securityContext do item. Com restartPolicy: Always o item vira sidecar
+# nativo (Kubernetes >= 1.29).
+extraInitContainers: []
+
+# Containers extras (sidecars), com os mesmos defaults de securityContext.
+extraContainers: []
+
+# Probes do container. Padrão das três: conexão TCP na porta OpenWire.
+#   startupProbe:   periodSeconds 5, failureThreshold 60 (até 5 min)
+#   livenessProbe:  periodSeconds 10, failureThreshold 6
+#   readinessProbe: periodSeconds 10, failureThreshold 3
+# Os campos informados substituem os do padrão, chave a chave. Outro handler
+# substitui o padrão inteiro. enabled: false desliga a probe.
+livenessProbe: {}
+readinessProbe: {}
+startupProbe: {}
+
+# As portas do container são fixas na configuração da imagem: 8161 (console,
+# porta "http") e 61616 (OpenWire, porta "openwire").
 service:
   type: ClusterIP
+  # Porta do console web no Service.
   port: 8161
+  # Porta OpenWire no Service (o GeoServer em cluster usa tcp://<fullname>:61616).
+  openwirePort: 61616
+  # nodePort de cada porta (só NodePort/LoadBalancer; vazio: atribuído pelo cluster).
+  nodePorts:
+    http: ""
+    openwire: ""
+  annotations: {}
+  # Opções gerais (ver o README da biblioteca common): clusterIP,
+  # sessionAffinity, externalTrafficPolicy, loadBalancerSourceRanges...
 
+# Ingress do console web (porta http do Service).
 ingress:
   enabled: false
+  # No OpenShift/OKD, use "openshift-default".
   className: ""
   annotations: {}
-    # kubernetes.io/ingress.class: nginx
-    # kubernetes.io/tls-acme: "true"
   hosts:
+    # Troque pelo host real.
     - host: chart-example.local
       paths:
         - path: /
@@ -59,60 +196,33 @@ ingress:
   #    hosts:
   #      - chart-example.local
 
-resources: {}
-  # We usually recommend not to specify default resources and to leave this as a conscious
-  # choice for the user. This also increases chances charts run on environments with little
-  # resources, such as Minikube. If you do want to specify resources, uncomment the following
-  # lines, adjust them as necessary, and remove the curly braces after 'resources:'.
+# Dados do broker (KahaDB com as mensagens persistentes, activemq.log e
+# audit.log), montados em /opt/apache-activemq/data. Com enabled: true, vem do
+# volumeClaimTemplate do StatefulSet (PVC data-<fullname>-0, que o
+# "helm uninstall" não apaga). Com enabled: false, é um emptyDir: as mensagens
+# persistentes se perdem quando o pod é recriado.
+# storageClass: "" usa a classe padrão; "-" gera storageClassName: "".
+# O volumeClaimTemplates é imutável: mudar estes campos depois da instalação
+# faz o "helm upgrade" falhar.
+persistence:
+  enabled: true
+  existingClaim: ""
+  storageClass: ""
+  accessModes:
+    - ReadWriteOnce
+  size: 8Gi
+  annotations: {}
+  emptyDir: {}
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 512Mi
   # limits:
-  #   cpu: 100m
-  #   memory: 128Mi
-  # requests:
-  #   cpu: 100m
-  #   memory: 128Mi
-
-# livenessProbe:
-#   httpGet:
-#     path: /
-#     port: http
-# readinessProbe:
-#   httpGet:
-#     path: /
-#     port: http
-
-autoscaling:
-  enabled: false
-  minReplicas: 1
-  maxReplicas: 5
-  targetCPUUtilizationPercentage: 80
-  # targetMemoryUtilizationPercentage: 80
-
-# Additional volumes on the output Deployment definition.
-# volumes: []
-# - name: foo
-#   secret:
-#     secretName: mysecret
-#     optional: false
-
-# Additional volumeMounts on the output Deployment definition.
-# volumeMounts: []
-# - name: foo
-#   mountPath: "/etc/foo"
-#   readOnly: true
+  #   memory: 1536Mi   # heap padrão de 1 GiB + memória fora do heap
 
 nodeSelector: {}
 
 tolerations: []
 
 affinity: {}
-
-config:
-  connection:
-    user: ""
-    password: ""
-  jmx:
-    user: ""
-    password: ""
-  web:
-    user: ""
-    password: ""
