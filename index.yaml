@@ -1905,6 +1905,42 @@ entries:
     version: 0.1.0
   mapserver:
   - apiVersion: v2
+    appVersion: 8.6.7
+    created: "2026-12-17T23:06:37.65385795Z"
+    dependencies:
+    - name: common
+      repository: file://../common
+      version: 2.0.0
+    description: 'MapServer (FastCGI) para publicar dados espaciais em WMS, WFS, WCS
+      e OGC API, com suporte a Oracle Spatial. A imagem fala só FastCGI: o Service
+      não é exposto para fora do cluster, e um proxy reverso (nginx etc.) fica na
+      frente.'
+    digest: 95b1b2f550dee26af6321225fe0188d7e3814ef45b1a0779046e3427df139d1c
+    home: https://mapserver.org/
+    icon: https://mapserver.org/_static/banner.png
+    keywords:
+    - GIS
+    - FOSS4G
+    - webmap
+    - WMS
+    - WFS
+    - WCS
+    - OGC API
+    - FastCGI
+    kubeVersion: '>=1.23.0-0'
+    maintainers:
+    - email: carlos.mota@sgb.gov.br
+      name: Carlos Eduardo Mota
+    name: mapserver
+    sources:
+    - https://github.com/MapServer/MapServer
+    - https://github.com/nds-cprm/mapserver-oci
+    - https://github.com/nds-cprm/helm-charts
+    type: application
+    urls:
+    - https://github.com/nds-cprm/helm-charts/releases/download/mapserver-1.0.0/mapserver-1.0.0.tgz
+    version: 1.0.0
+  - apiVersion: v2
     appVersion: 7.6.5
     created: "2024-04-29T22:31:56.942147849Z"
     description: MapServer is an Open Source platform for publishing spatial data
@@ -2213,4 +2249,4 @@ entries:
     urls:
     - https://github.com/nds-cprm/helm-charts/releases/download/sqlserver-0.1.0/sqlserver-0.1.0.tgz
     version: 0.1.0
-generated: "2026-12-17T20:18:56.909541949Z"
+generated: "2026-12-17T23:06:37.654000875Z"
