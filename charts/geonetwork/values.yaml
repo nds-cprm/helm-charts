@@ -75,10 +75,11 @@ podSecurityContext: {}
 # securityContext do container. Defaults da biblioteca common:
 #   allowPrivilegeEscalation: false
 #   capabilities: {drop: [ALL]}
-# Para rodar com o filesystem da imagem somente leitura, veja o exemplo
-# "Filesystem somente leitura" no README.
+#   readOnlyRootFilesystem: true
+# O filesystem da imagem é somente leitura: o chart monta um emptyDir em /tmp,
+# /usr/local/tomcat/temp e /usr/local/tomcat/work. Ver "Filesystem somente
+# leitura" no README.
 securityContext: {}
-  # readOnlyRootFilesystem: true
 
 # extra hosts for container's /etc/hosts
 extraHosts: []
@@ -106,18 +107,22 @@ extraEnvFrom: []
 # Volumes extras do pod. Os valores passam por "tpl".
 # Mudanças em ConfigMaps/Secrets externos não reiniciam os pods: use
 # "kubectl rollout restart" ou altere uma anotação em podAnnotations.
+# Um volume montado em /tmp, /usr/local/tomcat/temp ou /usr/local/tomcat/work
+# substitui o emptyDir do chart nesse caminho.
 extraVolumes: []
-# - name: tmp            # necessário com readOnlyRootFilesystem: true (ver README)
-#   emptyDir: {}
+# - name: tomcat-temp
+#   emptyDir:
+#     sizeLimit: 2Gi
 
 # Pontos de montagem extras no container, para os volumes de extraVolumes.
 extraVolumeMounts: []
-# - name: tmp
-#   mountPath: /tmp
+# - name: tomcat-temp
+#   mountPath: /usr/local/tomcat/temp
 
 # Init containers extras (rodam antes do geonetwork, em ordem). Cada item recebe os
 # defaults de securityContext do container (allowPrivilegeEscalation: false,
-# capabilities.drop [ALL]), combinados com o securityContext do item.
+# capabilities.drop [ALL], readOnlyRootFilesystem: true), combinados com o
+# securityContext do item.
 # Com restartPolicy: Always o item vira sidecar nativo (Kubernetes >= 1.29):
 # sobe antes do geonetwork e fica rodando.
 # Imagens com USER root (ex.: busybox) precisam de runAsUser no item em

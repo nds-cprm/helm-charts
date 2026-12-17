@@ -124,7 +124,7 @@ readinessProbe:
 | Parâmetro | Descrição | Padrão | Exemplo |
 | :-- | :-- | :-- | :-- |
 | `podSecurityContext` | securityContext do pod. Combinado com os defaults `runAsNonRoot: true`, `seccompProfile: RuntimeDefault` e `fsGroupChangePolicy: OnRootMismatch`. | `{}` | `{fsGroup: 0}` |
-| `securityContext` | securityContext do container. Combinado com os defaults `allowPrivilegeEscalation: false` e `capabilities.drop: [ALL]`. Para o filesystem somente leitura, ver [o exemplo](#filesystem-somente-leitura). | `{}` | `{readOnlyRootFilesystem: true}` |
+| `securityContext` | securityContext do container. Combinado com os defaults `allowPrivilegeEscalation: false`, `capabilities.drop: [ALL]` e `readOnlyRootFilesystem: true` (ver [Filesystem somente leitura](#filesystem-somente-leitura)). | `{}` | `{runAsGroup: 0}` |
 | `serviceAccount.create` | Indica se uma ServiceAccount deve ser criada. | `true` | `false` |
 | `serviceAccount.name` | Nome da ServiceAccount a ser usada (se não criada automaticamente). | `""` | `geonetwork` |
 | `serviceAccount.annotations` | Anotações da ServiceAccount. | `{}` | `{example.org/role: catalog}` |
@@ -226,8 +226,8 @@ Todos aceitam templates, por exemplo `name: "{{ .Release.Name }}-secrets"`.
 | `extraHosts` | Entradas extras no `/etc/hosts` do pod (`hostAliases`). | `[]` | `[{ip: 10.0.0.5, hostnames: [db.local]}]` |
 | `extraEnv` | Variáveis de ambiente extras (lista de EnvVar; aceita `valueFrom` com `configMapKeyRef`/`secretKeyRef`). | `[]` | `[{name: TZ, value: America/Sao_Paulo}]` |
 | `extraEnvFrom` | Carrega todas as chaves de ConfigMaps/Secrets como variáveis (`configMapRef`/`secretRef`, `prefix` opcional). | `[]` | `[{configMapRef: {name: geonetwork-env}}]` |
-| `extraVolumes` | Volumes extras do pod. | `[]` | `[{name: tmp, emptyDir: {}}]` |
-| `extraVolumeMounts` | Pontos de montagem extras no container, para os volumes de `extraVolumes`. | `[]` | `[{name: tmp, mountPath: /tmp}]` |
+| `extraVolumes` | Volumes extras do pod. | `[]` | `[{name: tomcat-temp, emptyDir: {sizeLimit: 2Gi}}]` |
+| `extraVolumeMounts` | Pontos de montagem extras no container, para os volumes de `extraVolumes`. Um volume montado num dos [diretórios graváveis](#filesystem-somente-leitura) substitui o `emptyDir` do chart. | `[]` | `[{name: tomcat-temp, mountPath: /usr/local/tomcat/temp}]` |
 | `extraInitContainers` | Init containers extras. Cada item recebe os defaults de securityContext do container. Com `restartPolicy: Always`, vira sidecar nativo (Kubernetes ≥ 1.29). | `[]` | `[{name: init, image: docker.io/library/busybox:1.38, command: [true]}]` |
 | `extraContainers` | Containers extras no pod (sidecars), com os mesmos defaults de securityContext. Imagens com USER root precisam de `securityContext.runAsUser` no item em Kubernetes puro. | `[]` | `[{name: log-shipper, image: docker.io/fluent/fluent-bit:4.0.3}]` |
 
@@ -248,7 +248,7 @@ resources:
 
 ### Filesystem somente leitura
 
-O GeoNetwork pode rodar com o filesystem da imagem somente leitura. Além dos diretórios de dados e do índice (já montados pelo chart), a imagem grava em:
+Desde a 1.1.0, o container roda com o filesystem da imagem somente leitura (`readOnlyRootFilesystem: true`, padrão da biblioteca `common`). Além dos diretórios de dados e do índice, a imagem grava nos caminhos abaixo, e o chart monta um `emptyDir` em cada um:
 
 | Caminho | Conteúdo |
 | :------ | :------- |
@@ -256,33 +256,24 @@ O GeoNetwork pode rodar com o filesystem da imagem somente leitura. Além dos di
 | `/usr/local/tomcat/temp` | caches do GeoNetwork (ehcache) e do GeoTools |
 | `/usr/local/tomcat/work` | JSPs compiladas pelo Tomcat |
 
-Monte um `emptyDir` em cada um:
+Para trocar um desses `emptyDir` (por exemplo, para limitar o tamanho dos caches), monte outro volume no mesmo caminho: o do chart é omitido.
 
 ```yaml
-# readonly-values.yaml
-securityContext:
-  readOnlyRootFilesystem: true
+# tomcat-temp-values.yaml
 extraVolumes:
-  - name: tmp
-    emptyDir: {}
   - name: tomcat-temp
-    emptyDir: {}
-  - name: tomcat-work
-    emptyDir: {}
+    emptyDir:
+      sizeLimit: 2Gi
 extraVolumeMounts:
-  - name: tmp
-    mountPath: /tmp
   - name: tomcat-temp
     mountPath: /usr/local/tomcat/temp
-  - name: tomcat-work
-    mountPath: /usr/local/tomcat/work
 ```
 
 ```bash
-helm install my-geonetwork <nome-do-repositorio>/geonetwork -f readonly-values.yaml
+helm install my-geonetwork <nome-do-repositorio>/geonetwork -f tomcat-temp-values.yaml
 ```
 
-O Helm substitui listas inteiras: se outro arquivo de values também definir `extraVolumes` ou `extraVolumeMounts` (por exemplo, o `JAVA_OPTS` acima usa `extraEnv`, que não conflita), ele precisa repetir os três itens.
+Values da 1.0.0 que já montavam esses caminhos continuam valendo. Sidecars e init containers extras (`extraContainers`, `extraInitContainers`) também recebem `readOnlyRootFilesystem: true` por padrão: monte um volume em cada caminho em que eles gravam.
 
 ## Atualização a partir da 0.2.x
 

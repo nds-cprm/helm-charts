@@ -78,3 +78,20 @@ Estratégia do Deployment. Sem o value "strategy", usa Recreate quando há PVC
 type: Recreate
 {{- end }}
 {{- end }}
+
+{{/*
+Diretórios em que a imagem grava, além dos dados e do índice, com o filesystem
+somente leitura (common.pod.writableVolumes). Um volume do usuário montado no
+mesmo caminho (extraVolumeMounts) substitui o emptyDir.
+  /tmp                    passwd/group do nss_wrapper, hsperfdata da JVM e geonetwork.log
+  /usr/local/tomcat/temp  caches do GeoNetwork (ehcache) e do GeoTools
+  /usr/local/tomcat/work  JSPs compiladas pelo Tomcat
+*/}}
+{{- define "geonetwork.writableDirs" -}}
+- name: tmp
+  mountPath: /tmp
+- name: tomcat-temp
+  mountPath: /usr/local/tomcat/temp
+- name: tomcat-work
+  mountPath: /usr/local/tomcat/work
+{{- end }}

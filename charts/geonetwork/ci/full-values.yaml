@@ -115,25 +115,16 @@ startupProbe:
 pdb:
   enabled: true
   maxUnavailable: 1
-# Exemplo "Filesystem somente leitura" do README
 securityContext:
   readOnlyRootFilesystem: true
 
-# A imagem grava em /tmp (nss_wrapper, logs da JVM e geonetwork.log),
-# /usr/local/tomcat/temp (caches do GeoNetwork e do GeoTools) e
-# /usr/local/tomcat/work (JSPs compiladas). Dados e índice ficam em persistence.
+# Substitui o emptyDir do chart em /usr/local/tomcat/temp (exemplo do README);
+# /tmp e /usr/local/tomcat/work continuam com os do chart.
 extraVolumes:
-  - name: tmp
-    emptyDir: {}
-  - name: tomcat-temp
-    emptyDir: {}
-  - name: tomcat-work
-    emptyDir: {}
+  - name: tomcat-temp-grande
+    emptyDir:
+      sizeLimit: 2Gi
 
 extraVolumeMounts:
-  - name: tmp
-    mountPath: /tmp
-  - name: tomcat-temp
+  - name: tomcat-temp-grande
     mountPath: /usr/local/tomcat/temp
-  - name: tomcat-work
-    mountPath: /usr/local/tomcat/work
