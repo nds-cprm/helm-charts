@@ -86,6 +86,7 @@ allowPrivilegeEscalation: false
 capabilities:
   drop:
     - ALL
+readOnlyRootFilesystem: true
 {{- end }}
 
 {{/*
@@ -116,7 +117,10 @@ Parâmetro opcional (dict): podSecurityContext, que substitui o value.
 
 {{/*
 securityContext do container. Values: <values>.securityContext.
-Defaults: allowPrivilegeEscalation: false, capabilities.drop [ALL].
+Defaults: allowPrivilegeEscalation: false, capabilities.drop [ALL] e
+readOnlyRootFilesystem: true. Com o filesystem da imagem somente leitura, o
+chart monta um emptyDir em cada diretório em que a imagem grava (ver
+common.pod.writableVolumes, em _storage.tpl).
 Parâmetro opcional (dict): securityContext, que substitui o value (útil para
 init containers e sidecars com necessidades próprias).
 

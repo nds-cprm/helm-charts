@@ -6,7 +6,7 @@ Não gera recursos sozinha. Cada chart a declara como dependência:
 ```yaml
 dependencies:
   - name: common
-    version: 1.0.0
+    version: 2.0.0
     repository: file://../common
 ```
 
@@ -40,7 +40,8 @@ Todo helper aceita:
 | `common.images.globalRegistry` | aplica `global.imageRegistry` a uma referência de imagem (string); usado por `common.images.image` e pelo busybox do `helm test` e do `waitFor` |
 | `common.tplvalues.render` | renderiza um value aplicando `tpl` |
 | `common.securityContext.pod` | securityContext do pod: defaults `runAsNonRoot: true`, `seccompProfile: RuntimeDefault` e `fsGroupChangePolicy: OnRootMismatch`, combinados com `podSecurityContext` |
-| `common.securityContext.container` | securityContext do container: defaults `allowPrivilegeEscalation: false` e `capabilities.drop: [ALL]`, combinados com `securityContext` |
+| `common.securityContext.container` | securityContext do container: defaults `allowPrivilegeEscalation: false`, `capabilities.drop: [ALL]` e `readOnlyRootFilesystem: true`, combinados com `securityContext` |
+| `common.pod.writableVolumes` / `common.container.writableVolumeMounts` | `emptyDir` e montagens dos diretórios em que a imagem grava (parâmetro `dirs`), para o filesystem somente leitura; omite o diretório que `extraVolumeMounts` já monta. Ver [Diretórios graváveis](#diretórios-graváveis-filesystem-somente-leitura) |
 | `common.annotations.checksum` | anotações `checksum/<arquivo>` com o sha256 de templates do chart (`files`), para fazer rollout quando um ConfigMap ou Secret muda |
 | `common.compatibility.isOpenshift` | `"true"` se o cluster expõe `security.openshift.io/v1` |
 | `common.pod.hostAliases` | bloco `hostAliases` a partir do value `extraHosts` |
@@ -121,7 +122,7 @@ Nos values do chart, declare as três chaves vazias (`livenessProbe: {}`) e docu
 
 ## Init containers e sidecars
 
-`common.pod.extraInitContainers` e `common.pod.extraContainers` leem `extraInitContainers` e `extraContainers` (listas de Container) e retornam os itens. Cada item precisa de `name` e `image` e recebe os defaults do container (`allowPrivilegeEscalation: false`, `capabilities.drop: [ALL]`), combinados chave a chave com o `securityContext` do próprio item. O `securityContext` do container principal não é herdado. A adaptação ao OpenShift também vale.
+`common.pod.extraInitContainers` e `common.pod.extraContainers` leem `extraInitContainers` e `extraContainers` (listas de Container) e retornam os itens. Cada item precisa de `name` e `image` e recebe os defaults do container (`allowPrivilegeEscalation: false`, `capabilities.drop: [ALL]`, `readOnlyRootFilesystem: true`), combinados chave a chave com o `securityContext` do próprio item. O `securityContext` do container principal não é herdado. A adaptação ao OpenShift também vale.
 
 - **Sidecar clássico** (`extraContainers`): sobe junto com o container principal, sem ordem garantida. Em Job ou CronJob, impede o pod de terminar.
 - **Sidecar nativo** (Kubernetes ≥ 1.29): item de `extraInitContainers` com `restartPolicy: Always`. Sobe antes do principal, fica rodando e termina depois dele.
@@ -288,6 +289,46 @@ Por ser `global`, o valor definido no chart pai também vale para os subcharts. 
 
 A imagem precisa ter `USER` numérico diferente de 0 (exigência do `runAsNonRoot` fora do OpenShift) e funcionar com UID arbitrário e grupo 0.
 
+## Diretórios graváveis (filesystem somente leitura)
+
+Desde a 2.0.0, o securityContext padrão do container tem `readOnlyRootFilesystem: true`. Vale para o container principal, para os init containers e sidecars do chart que usam `common.securityContext.container` e para os itens de `extraInitContainers`/`extraContainers`. Cada chart declara os diretórios em que a imagem grava (temporários, pid, socket, caches, logs em arquivo) e monta um `emptyDir` em cada um:
+
+```yaml
+{{- /* templates/_helpers.tpl */}}
+{{- define "meuchart.writableDirs" -}}
+- name: tmp
+  mountPath: /tmp
+- name: cache
+  mountPath: /var/cache/app
+  emptyDir: {sizeLimit: 1Gi}      # opcional; padrão {}
+{{- end }}
+
+{{- /* deployment.yaml */}}
+{{- $rw := dict "context" $ "dirs" (include "meuchart.writableDirs" .) }}
+      volumes:
+        {{- with (include "common.pod.writableVolumes" $rw) }}
+        {{- . | nindent 8 }}
+        {{- end }}
+        {{- with (include "common.pod.extraVolumes" .) }}
+        {{- . | nindent 8 }}
+        {{- end }}
+  ...
+          volumeMounts:
+            {{- with (include "common.container.writableVolumeMounts" $rw) }}
+            {{- . | nindent 12 }}
+            {{- end }}
+            {{- with (include "common.container.extraVolumeMounts" .) }}
+            {{- . | nindent 12 }}
+            {{- end }}
+```
+
+Em charts com vários componentes, passe também `component` e `values` (os helpers leem o `extraVolumeMounts` do componente). Os dois helpers precisam receber os mesmos parâmetros.
+
+- **Substituição pelo usuário:** um item de `extraVolumeMounts` no mesmo `mountPath` (comparado depois do `tpl`, sem a barra final) tira o diretório dos dois helpers. Assim o usuário troca o `emptyDir` por um PVC ou por um `emptyDir` com `sizeLimit` sem gerar volume ou montagem repetidos, e values antigos que já montavam esses caminhos continuam valendo.
+- **Os diretórios ficam nos templates, não nos values:** se ficassem em `extraVolumes`, quem redefinisse a lista apagaria os itens sem perceber (o Helm substitui listas inteiras), e o pod não subiria.
+- **Como levantar os caminhos:** leia a configuração e o entrypoint da imagem e confira num pod rodando (`find / -xdev -newer /proc/1 -type f` depois de exercitar a aplicação). Teste com UID arbitrário e grupo 0. Não desligue `readOnlyRootFilesystem` para contornar um erro de escrita: monte um volume no caminho.
+- **Conteúdo da imagem no caminho:** o `emptyDir` esconde o que a imagem tem ali. Se a aplicação precisa desses arquivos (os assets do frontend do dspace, por exemplo), um init container com a mesma imagem copia o conteúdo para o volume.
+
 ## Recursos completos
 
 O template do chart fica com uma linha, por exemplo `{{- include "common.service" . }}`.
@@ -332,6 +373,7 @@ Portas adicionais (métricas, console de administração) entram pelo parâmetro
 - **Toda mudança passa pelo teste de saída de referência** em [tests/common](../../tests/common/README.md). Helper novo precisa ser usado no `fixture/` e, se tiver modos novos, ganhar um cenário.
 
 - **Só mudanças aditivas.** O chart pai e os subcharts compartilham o mesmo espaço de nomes de `define`. Se o geoserver e o nginx embutirem versões diferentes da `common`, uma sobrescreve a outra. Para mudar o comportamento de um helper, crie um helper novo.
+  - **Exceção na 2.0.0:** `readOnlyRootFilesystem: true` entrou nos defaults de `common.securityContext.container` (decisão do usuário). Um chart pai com a `common` ≥ 2.0.0 aplica esse default também aos subcharts que embutem a 1.x. Então o subchart precisa estar numa versão que monta os próprios diretórios graváveis: nginx ≥ 1.1.0, geonetwork ≥ 1.1.0, postgresql ≥ 1.1.0, dspace ≥ 1.1.0.
 - **Nunca altere `common.labels.matchLabels`.** Isso quebra o `helm upgrade` de releases existentes.
 - **Versão (SemVer, a partir da 1.0.0):** helper ou parâmetro novo sobe o minor; correção que não muda a saída para quem já usa sobe o patch. Remover ou mudar a saída de um helper quebraria os charts que dependem dele, então isso não deve acontecer (ver a regra das mudanças aditivas).
 - Ao migrar um chart, compare a renderização antes e depois: o resultado deve ser idêntico.

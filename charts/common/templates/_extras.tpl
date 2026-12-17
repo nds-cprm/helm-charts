@@ -156,8 +156,9 @@ também vale. Parâmetros: root, list, key (para mensagens de erro).
 {{/*
 Itens de init containers extras. Values: <values>.extraInitContainers (lista de
 Container). Cada item recebe os defaults de securityContext do container
-(allowPrivilegeEscalation: false, capabilities.drop [ALL]), combinados com o
-securityContext do próprio item.
+(allowPrivilegeEscalation: false, capabilities.drop [ALL],
+readOnlyRootFilesystem: true), combinados com o securityContext do próprio
+item. Monte volumes onde o container grava.
 
   initContainers:
     {{- with (include "common.pod.extraInitContainers" .) }}
@@ -259,7 +260,7 @@ until %s >/dev/null 2>&1; do
 done
 echo "%s disponível"
 ` $check $target $target $target }}
-{{- $scDefaults := printf "%s\nreadOnlyRootFilesystem: true\nrunAsNonRoot: true\nrunAsUser: 65534\nrunAsGroup: 65534" (include "common.securityContext.defaults.container" $root) }}
+{{- $scDefaults := printf "%s\nrunAsNonRoot: true\nrunAsUser: 65534\nrunAsGroup: 65534" (include "common.securityContext.defaults.container" $root) }}
 {{- $c := dict "name" $name "image" (include "common.images.globalRegistry" (dict "context" $root "image" (get . "image" | default "docker.io/library/busybox:1.38"))) "imagePullPolicy" "IfNotPresent" "command" (list "sh" "-c" $script) "env" $env }}
 {{- $_ := set $c "securityContext" (include "common.securityContext.render" (dict "defaults" $scDefaults "override" dict "root" $root) | fromYaml) }}
 {{- with (include "common.resources.auxiliary" (dict "params" .)) }}{{- $_ := set $c "resources" (fromYaml .) }}{{- end }}

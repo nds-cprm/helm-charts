@@ -3,14 +3,15 @@ name: common
 description: |-
   Biblioteca de helpers compartilhados pelos charts deste repositório:
   nomes, labels e imagem (com global.imageRegistry); fragmentos do Pod
-  (securityContext não-root com adaptação ao OpenShift/OKD, extras de env,
+  (securityContext não-root com filesystem somente leitura e adaptação ao
+  OpenShift/OKD, diretórios graváveis em emptyDir, extras de env,
   volumes e hosts, probes, init containers, sidecars e espera por
   dependências);
   e recursos padronizados (Service, ServiceAccount, Ingress, HPA,
   PodDisruptionBudget, PersistentVolumeClaim, Secret com existingSecret e
   teste de conexão).
 type: library
-version: 1.0.0
+version: 2.0.0
 kubeVersion: ">=1.23.0-0"
 keywords:
   - common

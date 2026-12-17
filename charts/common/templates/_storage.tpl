@@ -194,3 +194,89 @@ annotations depois da instalação faz o "helm upgrade" falhar.
     {{- include "common.pvc.spec" (dict "p" $p "root" $r.root "name" (printf "%s-%s" $volName $r.name)) | nindent 4 }}
 {{- end }}
 {{- end }}
+
+{{/*
+=============================================================================
+ Diretórios graváveis (filesystem da imagem somente leitura)
+=============================================================================
+O securityContext padrão do container tem readOnlyRootFilesystem: true. O
+chart declara os diretórios em que a imagem grava (temporários, pid, cache,
+logs em arquivo...) e recebe um emptyDir em cada um:
+
+  {{- $dirs := list (dict "name" "tmp" "mountPath" "/tmp") }}
+  volumes:
+    {{- include "common.pod.writableVolumes" (dict "context" $ "dirs" $dirs) | nindent 8 }}
+  ...
+      volumeMounts:
+        {{- include "common.container.writableVolumeMounts" (dict "context" $ "dirs" $dirs) | nindent 12 }}
+
+Parâmetros (dict): context, component, values e inherit (como nos demais
+helpers) e dirs: lista (ou string YAML de uma lista) de
+  name       nome do volume (obrigatório)
+  mountPath  caminho no container (obrigatório)
+  emptyDir   opções do emptyDir (ex.: sizeLimit, medium); padrão {}
+
+Para trocar o emptyDir de um diretório por outro volume (PVC para guardar os
+dados, emptyDir com sizeLimit...), basta montar o volume no mesmo caminho por
+extraVolumes/extraVolumeMounts: o diretório é omitido nos dois helpers (a
+comparação é pelo mountPath, depois do tpl, sem a barra final). Assim os
+values antigos que já montavam esses diretórios continuam válidos.
+
+Os dois helpers precisam receber os mesmos parâmetros. Containers auxiliares
+do chart (init containers, Jobs) usam o mesmo common.container.writableVolumeMounts.
+*/}}
+
+{{/*
+Uso interno: grava em "out" a lista "list" dos diretórios não substituídos
+por extraVolumeMounts.
+*/}}
+{{- define "common.writableDirs.resolve" -}}
+{{- $p := .params }}
+{{- if not (and (kindIs "map" $p) (hasKey $p "context")) }}
+{{- fail "common.pod.writableVolumes/common.container.writableVolumeMounts: passe um dict com context e dirs" }}
+{{- end }}
+{{- $dirs := get $p "dirs" | default list }}
+{{- if kindIs "string" $dirs }}{{- $dirs = fromYamlArray $dirs }}{{- end }}
+{{- $r := dict }}{{- $_ := include "common.extras.resolve" (dict "params" $p "key" "extraVolumeMounts" "out" $r) }}
+{{- $used := list }}
+{{- range $r.list }}
+{{- if kindIs "map" . }}
+{{- $used = append $used (tpl (toString (get . "mountPath")) $r.root | trimSuffix "/") }}
+{{- end }}
+{{- end }}
+{{- $out := list }}
+{{- range $i, $d := $dirs }}
+{{- if not (and (kindIs "map" $d) (get $d "name") (get $d "mountPath")) }}
+{{- fail (printf "common.writableDirs: dirs[%d] precisa de name e mountPath" $i) }}
+{{- end }}
+{{- if not (has (trimSuffix "/" (toString $d.mountPath)) $used) }}
+{{- $out = append $out $d }}
+{{- end }}
+{{- end }}
+{{- $_ := set .out "list" $out }}
+{{- end }}
+
+{{/*
+Itens de volumes (emptyDir) dos diretórios graváveis. Ver acima.
+*/}}
+{{- define "common.pod.writableVolumes" -}}
+{{- $r := dict }}{{- $_ := include "common.writableDirs.resolve" (dict "params" . "out" $r) }}
+{{- $items := list }}
+{{- range $r.list }}
+{{- $ed := get . "emptyDir" | default dict }}
+{{- $items = append $items (printf "- name: %s\n  emptyDir:%s" .name (ternary " {}" (printf "\n%s" (toYaml $ed | indent 4)) (empty $ed))) }}
+{{- end }}
+{{- join "\n" $items }}
+{{- end }}
+
+{{/*
+Itens de volumeMounts dos diretórios graváveis. Ver acima.
+*/}}
+{{- define "common.container.writableVolumeMounts" -}}
+{{- $r := dict }}{{- $_ := include "common.writableDirs.resolve" (dict "params" . "out" $r) }}
+{{- $items := list }}
+{{- range $r.list }}
+{{- $items = append $items (printf "- name: %s\n  mountPath: %s" .name .mountPath) }}
+{{- end }}
+{{- join "\n" $items }}
+{{- end }}
