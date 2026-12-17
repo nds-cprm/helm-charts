@@ -3,6 +3,36 @@ entries:
   activemq-classic:
   - apiVersion: v2
     appVersion: 6.1.2
+    created: "2026-12-17T20:01:05.290206354Z"
+    dependencies:
+    - name: common
+      repository: file://../common
+      version: 2.0.0
+    description: 'Apache ActiveMQ® Classic: broker de mensagens multiprotocolo (OpenWire/JMS,
+      AMQP, STOMP, MQTT e WebSocket), com console web. Um broker, com credenciais
+      aplicadas pelo chart e dados em PVC. Usado pelo GeoServer em cluster.'
+    digest: 26c19742d0447ede0200a23859db19b79c362bba17d357be27155b23164aafad
+    home: https://activemq.apache.org/components/classic/
+    icon: https://activemq.apache.org/assets/img/activemq_logo_black_small.png
+    keywords:
+    - activemq
+    - jms
+    - message broker
+    kubeVersion: '>=1.23.0-0'
+    maintainers:
+    - email: carlos.mota@sgb.gov.br
+      name: Carlos Eduardo Mota
+    name: activemq-classic
+    sources:
+    - https://github.com/apache/activemq
+    - https://github.com/nds-cprm/activemq-classic-oci
+    - https://github.com/nds-cprm/helm-charts
+    type: application
+    urls:
+    - https://github.com/nds-cprm/helm-charts/releases/download/activemq-classic-1.0.0/activemq-classic-1.0.0.tgz
+    version: 1.0.0
+  - apiVersion: v2
+    appVersion: 6.1.2
     created: "2025-11-05T03:07:45.844034539Z"
     description: Apache ActiveMQ® is the most popular open source, multi-protocol,
       Java-based message broker.  It supports industry standard protocols so users
@@ -38,6 +68,31 @@ entries:
     - https://github.com/nds-cprm/helm-charts/releases/download/activemq-classic-0.1.0/activemq-classic-0.1.0.tgz
     version: 0.1.0
   common:
+  - apiVersion: v2
+    created: "2026-12-17T20:01:05.480599464Z"
+    description: 'Biblioteca de helpers compartilhados pelos charts deste repositório:
+      nomes, labels e imagem (com global.imageRegistry); fragmentos do Pod (securityContext
+      não-root com filesystem somente leitura e adaptação ao OpenShift/OKD, diretórios
+      graváveis em emptyDir, extras de env, volumes e hosts, probes, init containers,
+      sidecars e espera por dependências); e recursos padronizados (Service, ServiceAccount,
+      Ingress, HPA, PodDisruptionBudget, PersistentVolumeClaim, Secret com existingSecret
+      e teste de conexão).'
+    digest: 96878c48af8615a3120274babe1033a9d3a9d7311b754286115c4701ce9b58c9
+    keywords:
+    - common
+    - helper
+    - library
+    kubeVersion: '>=1.23.0-0'
+    maintainers:
+    - email: carlos.mota@sgb.gov.br
+      name: Carlos Eduardo Mota
+    name: common
+    sources:
+    - https://github.com/nds-cprm/helm-charts
+    type: library
+    urls:
+    - https://github.com/nds-cprm/helm-charts/releases/download/common-2.0.0/common-2.0.0.tgz
+    version: 2.0.0
   - apiVersion: v2
     created: "2026-12-15T01:17:17.293567961Z"
     description: 'Biblioteca de helpers compartilhados pelos charts deste repositório:
@@ -93,6 +148,40 @@ entries:
     - https://github.com/nds-cprm/helm-charts/releases/download/common-0.1.0/common-0.1.0.tgz
     version: 0.1.0
   dspace:
+  - apiVersion: v2
+    appVersion: dspace-8.1
+    created: "2026-12-17T20:01:05.750315033Z"
+    dependencies:
+    - name: common
+      repository: file://../common
+      version: 2.0.0
+    description: DSpace is an open source repository application that allows you to
+      capture, store, index, preserve and distribute your digital material including
+      text, video, audio and data. DSpace provides a way to manage your materials
+      and publications in a professionally maintained repository to give them greater
+      visibility and accessibility over time.
+    digest: c4dd531903f9fbad6478d93546f961304b1150341bca270233a5a8443b57dc9c
+    home: https://dspace.lyrasis.org/
+    icon: http://dspace.lyrasis.org/wp-content/uploads/2021/10/DSpace-logo-light.png
+    keywords:
+    - Repository
+    - Catalog
+    - Documents
+    kubeVersion: '>=1.23.0-0'
+    maintainers:
+    - email: carlos.mota@sgb.gov.br
+      name: Carlos Eduardo Mota
+    - email: marcelo.zoel@sgb.gov.br
+      name: Marcelo Zoel
+    name: dspace
+    sources:
+    - https://github.com/DSpace/DSpace
+    - https://github.com/DSpace/dspace-angular
+    - https://github.com/nds-cprm/dspace-angular
+    type: application
+    urls:
+    - https://github.com/nds-cprm/helm-charts/releases/download/dspace-1.1.0/dspace-1.1.0.tgz
+    version: 1.1.0
   - apiVersion: v2
     appVersion: dspace-8.1
     created: "2026-12-17T14:41:04.34103766Z"
@@ -334,6 +423,38 @@ entries:
     - https://github.com/nds-cprm/helm-charts/releases/download/dspace-0.1.0/dspace-0.1.0.tgz
     version: 0.1.0
   geonetwork:
+  - apiVersion: v2
+    appVersion: 3.10.2
+    created: "2026-12-17T20:01:06.002055499Z"
+    dependencies:
+    - name: common
+      repository: file://../common
+      version: 2.0.0
+    description: GeoNetwork is a catalog application to manage spatially referenced
+      resources. It provides powerful metadata editing and search functions as well
+      as an interactive web map viewer. It is currently used in numerous Spatial Data
+      Infrastructure initiatives across the world
+    digest: 5c2211177248c1153ec1625d058727c49c26e3106fd7bb4c91fe824724d7874e
+    home: https://geonetwork-opensource.org/
+    icon: https://geonetwork-opensource.org/_static/chrome/geonetwork3-logo.png
+    keywords:
+    - GIS
+    - FOSS4G
+    - catalog
+    - CSW
+    - metadata
+    kubeVersion: '>=1.23.0-0'
+    maintainers:
+    - email: carlos.mota@sgb.gov.br
+      name: Carlos Eduardo Mota
+    name: geonetwork
+    sources:
+    - https://github.com/geonetwork/core-geonetwork
+    - https://github.com/nds-cprm/geonetwork-oci
+    type: application
+    urls:
+    - https://github.com/nds-cprm/helm-charts/releases/download/geonetwork-1.1.0/geonetwork-1.1.0.tgz
+    version: 1.1.0
   - apiVersion: v2
     appVersion: 3.10.2
     created: "2026-12-17T14:41:04.573383737Z"
@@ -1785,6 +1906,35 @@ entries:
   nginx:
   - apiVersion: v2
     appVersion: 1.30.9
+    created: "2026-12-17T20:01:06.198999246Z"
+    dependencies:
+    - name: common
+      repository: file://../common
+      version: 2.0.0
+    description: nginx [engine x] is an HTTP and reverse proxy server, a mail proxy
+      server, and a generic TCP/UDP proxy server, originally written by Igor Sysoev.
+    digest: cb7dc110a4a907502c4b391f40b9a31d867e58da07f6971331ca378f7c016c58
+    home: https://nginx.org/
+    icon: https://nginx.org/nginx.png
+    keywords:
+    - web server
+    - http
+    - proxy
+    - load balancing
+    kubeVersion: '>=1.23.0-0'
+    maintainers:
+    - email: carlos.mota@sgb.gov.br
+      name: Carlos Eduardo Mota
+    name: nginx
+    sources:
+    - https://github.com/nginx/nginx
+    - https://github.com/nginx/docker-nginx-unprivileged
+    type: application
+    urls:
+    - https://github.com/nds-cprm/helm-charts/releases/download/nginx-1.1.0/nginx-1.1.0.tgz
+    version: 1.1.0
+  - apiVersion: v2
+    appVersion: 1.30.9
     created: "2026-12-15T01:25:42.588507062Z"
     dependencies:
     - name: common
@@ -1964,6 +2114,36 @@ entries:
   postgresql:
   - apiVersion: v2
     appVersion: "18.7"
+    created: "2026-12-17T20:01:06.416033904Z"
+    dependencies:
+    - name: common
+      repository: file://../common
+      version: 2.0.0
+    description: 'PostgreSQL (imagem oficial; PostGIS opcional) para desenvolvimento
+      e testes. Uma instância, sem replicação, backup ou tuning: não use em produção.'
+    digest: b080a68eaabf10349b9b106fa03b41516104e9fab39064bdc83a8e194f75c485
+    home: https://www.postgresql.org/
+    icon: https://www.postgresql.org/media/img/about/press/elephant.png
+    keywords:
+    - postgresql
+    - postgis
+    - database
+    - development
+    kubeVersion: '>=1.23.0-0'
+    maintainers:
+    - email: carlos.mota@sgb.gov.br
+      name: Carlos Eduardo Mota
+    name: postgresql
+    sources:
+    - https://github.com/docker-library/postgres
+    - https://github.com/postgis/docker-postgis
+    - https://github.com/nds-cprm/helm-charts
+    type: application
+    urls:
+    - https://github.com/nds-cprm/helm-charts/releases/download/postgresql-1.1.0/postgresql-1.1.0.tgz
+    version: 1.1.0
+  - apiVersion: v2
+    appVersion: "18.7"
     created: "2026-12-17T14:41:04.841975772Z"
     dependencies:
     - name: common
@@ -2003,4 +2183,4 @@ entries:
     urls:
     - https://github.com/nds-cprm/helm-charts/releases/download/sqlserver-0.1.0/sqlserver-0.1.0.tgz
     version: 0.1.0
-generated: "2026-12-17T14:41:04.842081741Z"
+generated: "2026-12-17T20:01:06.416162335Z"
