@@ -12,9 +12,9 @@ O Service expõe o console web (porta `http`, 8161) e o OpenWire (porta `openwir
 
 O container roda como não-root (`runAsNonRoot`, sem escalação de privilégio, sem capabilities, seccomp `RuntimeDefault`), com o filesystem da imagem somente leitura.
 
-* **UID.** A imagem não declara `USER` e, sozinha, rodaria como root. O Kubernetes não aceita `runAsNonRoot` sem saber o UID, então os values padrão trazem `podSecurityContext.runAsUser: 1000`, `runAsGroup: 0` e `fsGroup: 0`. Os diretórios de dados da imagem são graváveis pelo grupo 0, e o `fsGroup: 0` deixa o PVC gravável.
-* **OpenShift/OKD.** Esses campos são removidos automaticamente (ver `global.openshift.adaptSecurityContext`), e a SCC atribui o UID. Fora do cluster, com `helm template` ou Argo CD, use `global.openshift.adaptSecurityContext: force`.
-* **UID arbitrário.** A imagem funciona com qualquer UID e grupo 0.
+* **UID.** A imagem roda como o usuário `activemq` (UID 1000, grupo 0), e o chart não fixa UID. Os diretórios em que ela grava são graváveis pelo grupo 0.
+* **UID arbitrário.** A imagem funciona com qualquer UID do grupo 0. No OpenShift/OKD, a SCC atribui o UID e o `fsGroup`.
+* **Volumes.** Se o StorageClass criar volumes que o grupo 0 não consegue gravar, use `podSecurityContext.fsGroup: 0` (removido automaticamente no OpenShift/OKD; ver `global.openshift.adaptSecurityContext`).
 
 ## Instalação
 
@@ -156,7 +156,7 @@ As portas do container são fixas na configuração da imagem: 8161 no `conf/jet
 
 | Parâmetro | Descrição | Padrão | Exemplo |
 | :-- | :-- | :-- | :-- |
-| `podSecurityContext` | securityContext do pod. Combinado com os defaults `runAsNonRoot: true`, `seccompProfile: RuntimeDefault` e `fsGroupChangePolicy: OnRootMismatch`. Os campos `runAsUser`, `runAsGroup` e `fsGroup` são removidos no OpenShift/OKD. | `{runAsUser: 1000, runAsGroup: 0, fsGroup: 0}` | `{runAsUser: 1000680000, runAsGroup: 0, fsGroup: 0}` |
+| `podSecurityContext` | securityContext do pod. Combinado com os defaults `runAsNonRoot: true`, `seccompProfile: RuntimeDefault` e `fsGroupChangePolicy: OnRootMismatch`. Os campos `runAsUser`, `runAsGroup` e `fsGroup` são removidos no OpenShift/OKD. | `{}` | `{runAsUser: 1000680000, runAsGroup: 0, fsGroup: 0}` |
 | `securityContext` | securityContext do container (vale também para o init container `copy-conf`). Combinado com os defaults `allowPrivilegeEscalation: false`, `capabilities.drop: [ALL]` e `readOnlyRootFilesystem: true` (ver [Filesystem somente leitura](#filesystem-somente-leitura)). | `{}` | `{runAsGroup: 0}` |
 | `serviceAccount.create` | Cria uma ServiceAccount. | `true` | `false` |
 | `serviceAccount.name` | Nome da ServiceAccount (se não criada pelo chart). | `""` | `broker` |
@@ -267,7 +267,7 @@ A 1.0.0 passou a usar a biblioteca `common` e tem mudanças incompatíveis:
 
   Num release do geoserver, o StatefulSet é o `<release>-activemq`.
 * **Porta OpenWire:** o nome da porta mudou de `jms` para `openwire` (o número continua 61616).
-* **Pod:** roda como UID 1000 e grupo 0 fora do OpenShift, com o filesystem da imagem somente leitura. As probes passaram a ser TCP na porta OpenWire, e a ServiceAccount não monta mais o token.
+* **Pod:** roda sem root (a imagem passou a declarar o usuário `activemq`, UID 1000 e grupo 0), com o filesystem da imagem somente leitura. As probes passaram a ser TCP na porta OpenWire, e a ServiceAccount não monta mais o token.
 
 ## Contribuições
 

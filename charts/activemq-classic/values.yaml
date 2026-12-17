@@ -88,14 +88,12 @@ podLabels: {}
 #   runAsNonRoot: true
 #   seccompProfile: {type: RuntimeDefault}
 #   fsGroupChangePolicy: OnRootMismatch
-# A imagem não declara USER (roda como root), então fora do OpenShift o
-# runAsNonRoot exige um UID: o padrão é 1000 com grupo 0 (os diretórios da
-# imagem são graváveis pelo grupo 0), e o fsGroup 0 deixa o PVC gravável. No
-# OpenShift/OKD os três são removidos (ver global.openshift) e a SCC atribui.
-podSecurityContext:
-  runAsUser: 1000
-  runAsGroup: 0
-  fsGroup: 0
+# A imagem roda como o usuário activemq (UID 1000, grupo 0) e funciona com
+# qualquer UID do grupo 0. Se o StorageClass criar volumes que o grupo 0 não
+# consegue gravar, use fsGroup: 0. No OpenShift/OKD, a SCC atribui o UID e o
+# fsGroup.
+podSecurityContext: {}
+  # fsGroup: 0
 
 # securityContext do container. Defaults da biblioteca common:
 #   allowPrivilegeEscalation: false
