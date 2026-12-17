@@ -3,6 +3,36 @@ entries:
   activemq-classic:
   - apiVersion: v2
     appVersion: 6.1.2
+    created: "2026-12-17T20:18:56.909381951Z"
+    dependencies:
+    - name: common
+      repository: file://../common
+      version: 2.0.0
+    description: 'Apache ActiveMQ® Classic: broker de mensagens multiprotocolo (OpenWire/JMS,
+      AMQP, STOMP, MQTT e WebSocket), com console web. Um broker, com credenciais
+      aplicadas pelo chart e dados em PVC. Usado pelo GeoServer em cluster.'
+    digest: 47d6256d283dea893ee33875206261fbc45d47f3348f63d412b211322e09cf4c
+    home: https://activemq.apache.org/components/classic/
+    icon: https://activemq.apache.org/assets/img/activemq_logo_black_small.png
+    keywords:
+    - activemq
+    - jms
+    - message broker
+    kubeVersion: '>=1.23.0-0'
+    maintainers:
+    - email: carlos.mota@sgb.gov.br
+      name: Carlos Eduardo Mota
+    name: activemq-classic
+    sources:
+    - https://github.com/apache/activemq
+    - https://github.com/nds-cprm/activemq-classic-oci
+    - https://github.com/nds-cprm/helm-charts
+    type: application
+    urls:
+    - https://github.com/nds-cprm/helm-charts/releases/download/activemq-classic-1.0.1/activemq-classic-1.0.1.tgz
+    version: 1.0.1
+  - apiVersion: v2
+    appVersion: 6.1.2
     created: "2026-12-17T20:01:05.290206354Z"
     dependencies:
     - name: common
@@ -2183,4 +2213,4 @@ entries:
     urls:
     - https://github.com/nds-cprm/helm-charts/releases/download/sqlserver-0.1.0/sqlserver-0.1.0.tgz
     version: 0.1.0
-generated: "2026-12-17T20:01:06.416162335Z"
+generated: "2026-12-17T20:18:56.909541949Z"
