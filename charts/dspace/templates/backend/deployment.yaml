@@ -10,6 +10,10 @@
 {{- if $p.config.enabled }}
 {{- $mounts = append $mounts "- name: config\n  mountPath: /dspace/config" }}
 {{- end }}
+{{- /* Filesystem da imagem somente leitura (padrão da common): ver dspace.backend.writableDirs */}}
+{{- $rw := dict "context" $ "component" "backend" "values" $v "dirs" (include "dspace.backend.writableDirs" .) }}
+{{- $mounts = append $mounts (include "common.container.writableVolumeMounts" $rw) }}
+{{- $mounts = without $mounts "" }}
 {{- include "dspace.validate" . }}
 apiVersion: apps/v1
 kind: Deployment
@@ -49,6 +53,9 @@ spec:
         {{- include "common.pvc.volume" (dict "context" $ "component" "backend" "values" $v "name" "assetstore" "nameSuffix" "assetstore" "persistence" $p.assetstore) | nindent 8 }}
         {{- if $p.config.enabled }}
         {{- include "common.pvc.volume" (dict "context" $ "component" "backend" "values" $v "name" "config" "nameSuffix" "config" "persistence" $p.config) | nindent 8 }}
+        {{- end }}
+        {{- with (include "common.pod.writableVolumes" $rw) }}
+        {{- . | nindent 8 }}
         {{- end }}
         {{- with (include "common.pod.extraVolumes" $b) }}
         {{- . | nindent 8 }}

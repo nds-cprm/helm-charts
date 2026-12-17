@@ -3,6 +3,9 @@
 {{- $v := .Values.solr }}
 {{- $vp := dict "context" $ "component" "solr" "values" $v "name" "data" "persistence" $v.persistence }}
 {{- $volumes := list (include "common.pvc.volume" (merge (dict "statefulset" true) $vp)) }}
+{{- /* Filesystem da imagem somente leitura (padrão da common): ver dspace.solr.writableDirs */}}
+{{- $rw := dict "context" $ "component" "solr" "values" $v "dirs" (include "dspace.solr.writableDirs" .) }}
+{{- $volumes = append $volumes (include "common.pod.writableVolumes" $rw) }}
 {{- $volumes = append $volumes (include "common.pod.extraVolumes" $s) }}
 apiVersion: apps/v1
 kind: StatefulSet
@@ -82,6 +85,10 @@ spec:
               containerPort: {{ $v.containerPort }}
               protocol: TCP
           volumeMounts:
+            {{- /* /var/solr antes do PVC em /var/solr/data, que fica por cima */}}
+            {{- with (include "common.container.writableVolumeMounts" $rw) }}
+            {{- . | nindent 12 }}
+            {{- end }}
             - name: data
               mountPath: /var/solr/data
             {{- with (include "common.container.extraVolumeMounts" $s) }}

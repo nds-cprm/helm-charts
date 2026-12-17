@@ -88,33 +88,20 @@ backend:
       storageClass: "-"
       copyFromImage: false
       keep: false
-  # Exemplo "Filesystem somente leitura" do README
   securityContext:
     readOnlyRootFilesystem: true
+  # Substituem os emptyDir do chart em /dspace/sitemaps e /dspace/exports
+  # (exemplo do README); os demais diretórios graváveis continuam com os do chart.
   extraVolumes:
-    - {name: tmp, emptyDir: {}}
-    - {name: log, emptyDir: {}}
-    - {name: upload, emptyDir: {}}
-    - {name: oai, emptyDir: {}}
-    - {name: sitemaps, emptyDir: {}}
-    - {name: exports, emptyDir: {}}
-    - {name: imports, emptyDir: {}}
-    - {name: reports, emptyDir: {}}
-    - {name: ctqueues, emptyDir: {}}
-    - {name: ctscripts, emptyDir: {}}
-    - {name: handle-server, emptyDir: {}}
+    - name: sitemaps-pvc
+      persistentVolumeClaim:
+        claimName: "{{ .Release.Name }}-sitemaps"
+    - name: exports-grande
+      emptyDir:
+        sizeLimit: 5Gi
   extraVolumeMounts:
-    - {name: tmp, mountPath: /tmp}
-    - {name: log, mountPath: /dspace/log}
-    - {name: upload, mountPath: /dspace/upload}
-    - {name: oai, mountPath: /dspace/var/oai}
-    - {name: sitemaps, mountPath: /dspace/sitemaps}
-    - {name: exports, mountPath: /dspace/exports}
-    - {name: imports, mountPath: /dspace/imports}
-    - {name: reports, mountPath: /dspace/reports}
-    - {name: ctqueues, mountPath: /dspace/ctqueues}
-    - {name: ctscripts, mountPath: /dspace/ctscripts}
-    - {name: handle-server, mountPath: /dspace/handle-server}
+    - {name: sitemaps-pvc, mountPath: /dspace/sitemaps}
+    - {name: exports-grande, mountPath: /dspace/exports}
   extraHosts:
     - ip: 10.0.0.10
       hostnames: [db.example.org]
@@ -193,28 +180,8 @@ frontend:
     minAvailable: 1
   waitForBackend:
     enabled: false
-  # Exemplo "Filesystem somente leitura" do README
   securityContext:
     readOnlyRootFilesystem: true
-  extraVolumes:
-    - name: tmp
-      emptyDir: {}
-    - name: assets
-      emptyDir: {}
-  extraVolumeMounts:
-    - name: tmp
-      mountPath: /tmp
-    - name: assets
-      mountPath: /app/dist/browser/assets
-  extraInitContainers:
-    - name: copy-assets
-      image: docker.io/dspace/dspace-angular:dspace-8.1-dist
-      command: ["cp", "-r", "/app/dist/browser/assets/.", "/mnt/assets/"]
-      securityContext:
-        readOnlyRootFilesystem: true
-      volumeMounts:
-        - name: assets
-          mountPath: /mnt/assets
   extraEnv:
     - name: TZ
       value: America/Sao_Paulo
@@ -238,16 +205,5 @@ solr:
     size: 2Gi
   startupProbe:
     failureThreshold: 90
-  # Exemplo "Filesystem somente leitura" do README
   securityContext:
     readOnlyRootFilesystem: true
-  extraVolumes:
-    - name: tmp
-      emptyDir: {}
-    - name: var-solr
-      emptyDir: {}
-  extraVolumeMounts:
-    - name: tmp
-      mountPath: /tmp
-    - name: var-solr
-      mountPath: /var/solr

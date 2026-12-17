@@ -18,6 +18,10 @@ terminar).
 {{- if $p.config.enabled }}
 {{- $mounts = append $mounts "- name: config\n  mountPath: /dspace/config" }}
 {{- end }}
+{{- /* Os mesmos diretórios graváveis do backend (filesystem somente leitura) */}}
+{{- $rw := dict "context" $ "component" "backend" "values" $v "dirs" (include "dspace.backend.writableDirs" .) }}
+{{- $mounts = append $mounts (include "common.container.writableVolumeMounts" $rw) }}
+{{- $mounts = without $mounts "" }}
 {{- $seen := dict }}
 {{- range $i, $task := $st.tasks | default list }}
 {{- $name := required (printf "scheduledTasks.tasks[%d].name: informe o nome da tarefa" $i) $task.name | toString }}
@@ -100,6 +104,9 @@ spec:
             {{- include "common.pvc.volume" (dict "context" $ "component" "backend" "values" $v "name" "assetstore" "nameSuffix" "assetstore" "persistence" $p.assetstore) | nindent 12 }}
             {{- if $p.config.enabled }}
             {{- include "common.pvc.volume" (dict "context" $ "component" "backend" "values" $v "name" "config" "nameSuffix" "config" "persistence" $p.config) | nindent 12 }}
+            {{- end }}
+            {{- with (include "common.pod.writableVolumes" $rw) }}
+            {{- . | nindent 12 }}
             {{- end }}
             {{- with (include "common.pod.extraVolumes" $c) }}
             {{- . | nindent 12 }}

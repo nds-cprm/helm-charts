@@ -10,6 +10,13 @@
 {{- $volumes = append $volumes (printf "- name: pm2\n  configMap:\n    name: %s-pm2" (include "dspace.frontendFullname" .)) }}
 {{- $mounts = append $mounts "- name: pm2\n  mountPath: /app/dspace-ui.json\n  subPath: dspace-ui.json\n  readOnly: true" }}
 {{- end }}
+{{- /* Filesystem da imagem somente leitura (padrão da common): ver dspace.frontend.writableDirs */}}
+{{- $rw := dict "context" $ "component" "frontend" "values" $v "dirs" (include "dspace.frontend.writableDirs" .) }}
+{{- $volumes = append $volumes (include "common.pod.writableVolumes" $rw) }}
+{{- $mounts = append $mounts (include "common.container.writableVolumeMounts" $rw) }}
+{{- /* Assets do chart (não substituídos por extraVolumeMounts): o copy-assets os preenche */}}
+{{- $assets := include "common.container.writableVolumeMounts" (dict "context" $ "component" "frontend" "values" $v "dirs" (list (dict "name" "assets" "mountPath" "/app/dist/browser/assets"))) }}
+{{- $image := include "dspace.image" (dict "context" $ "component" "frontend" "values" $v "suffix" "-dist") }}
 {{- $volumes = append $volumes (include "common.pod.extraVolumes" $f) }}
 {{- $mounts = append $mounts (include "common.container.extraVolumeMounts" $f) }}
 apiVersion: apps/v1
@@ -54,8 +61,25 @@ spec:
       {{- $init = include "common.initContainers.waitFor" (dict "context" $ "name" "wait-for-backend" "url" (include "dspace.backendInternalUrl" .) "interval" 5 "timeout" $v.waitForBackend.timeout) }}
       {{- end }}
       {{- $extraInit := include "common.pod.extraInitContainers" $f }}
-      {{- if or $init $extraInit }}
+      {{- if or $assets $init $extraInit }}
       initContainers:
+        {{- if $assets }}
+        # Copia os arquivos estáticos da imagem para o volume dos assets, onde o
+        # SSR grava o config.json (o filesystem da imagem é somente leitura).
+        - name: copy-assets
+          image: {{ $image | quote }}
+          imagePullPolicy: {{ $v.image.pullPolicy }}
+          securityContext:
+            {{- include "common.securityContext.container" $f | nindent 12 }}
+          command: ["cp", "-r", "/app/dist/browser/assets/.", "/mnt/assets/"]
+          volumeMounts:
+            - name: assets
+              mountPath: /mnt/assets
+          {{- with $v.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+        {{- end }}
         {{- with $init }}
         {{- . | nindent 8 }}
         {{- end }}
@@ -67,7 +91,7 @@ spec:
         - name: frontend
           securityContext:
             {{- include "common.securityContext.container" $f | nindent 12 }}
-          image: {{ include "dspace.image" (dict "context" $ "component" "frontend" "values" $v "suffix" "-dist") | quote }}
+          image: {{ $image | quote }}
           imagePullPolicy: {{ $v.image.pullPolicy }}
           envFrom:
             - configMapRef:

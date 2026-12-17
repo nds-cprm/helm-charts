@@ -126,6 +126,11 @@ backend:
     runAsUser: 1000
     runAsGroup: 0
     fsGroup: 0
+  # securityContext do container (vale para os init containers e as tarefas
+  # agendadas). Padrão da common: readOnlyRootFilesystem: true; o chart monta
+  # um emptyDir em /tmp e nos diretórios de /dspace em que o DSpace grava. Um
+  # volume em extraVolumeMounts no mesmo caminho substitui o emptyDir (ex.: PVC
+  # em /dspace/sitemaps). Ver "Filesystem somente leitura" no README.
   securityContext: {}
   resources: {}
     # requests:
@@ -274,6 +279,10 @@ frontend:
   # runAsNonRoot recusaria o pod fora do OpenShift (lá o campo é removido).
   podSecurityContext:
     runAsUser: 1000
+  # securityContext do container. Padrão da common: readOnlyRootFilesystem:
+  # true; o chart monta um emptyDir em /tmp e em /app/dist/browser/assets
+  # (preenchido pelo init container copy-assets). Ver "Filesystem somente
+  # leitura" no README.
   securityContext: {}
   resources: {}
     # requests:
@@ -331,6 +340,9 @@ solr:
   podSecurityContext:
     runAsUser: 8983
     fsGroup: 8983
+  # securityContext do container. Padrão da common: readOnlyRootFilesystem:
+  # true; o chart monta um emptyDir em /tmp e em /var/solr (os cores ficam no
+  # PVC em /var/solr/data). Ver "Filesystem somente leitura" no README.
   securityContext: {}
   resources: {}
   containerPort: 8983

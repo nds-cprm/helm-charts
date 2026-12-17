@@ -22,7 +22,7 @@ O banco PostgreSQL é sempre externo (ver [Banco de dados](#banco-de-dados)).
 Os containers rodam como não-root (`runAsNonRoot`, sem escalação de privilégio, sem capabilities, seccomp `RuntimeDefault`). No OpenShift/OKD, `runAsUser`, `runAsGroup`, `fsGroup` e `seLinuxOptions` são removidos automaticamente (ver `global.openshift.adaptSecurityContext`), e o OpenShift atribui um UID aleatório, sempre com o grupo 0:
 
 * **backend:** a imagem oficial `dspace/dspace` roda como root. A `ndscprm/dspace:dspace-8.1-nonroot` é a oficial com o usuário `1000:0`, `/dspace` gravável pelo grupo 0, `umask 0007` e log no console; funciona com UID arbitrário, desde que o grupo seja 0. O padrão é `backend.podSecurityContext` com `runAsUser: 1000`, `runAsGroup: 0` e `fsGroup: 0`: há runtimes que ignoram o grupo do `USER` da imagem (o Docker do minikube usa o grupo do `/etc/passwd`, 1000, e o DSpace não executa), e o `fsGroup` deixa volumes novos graváveis pelo grupo 0.
-* **frontend:** a imagem oficial declara `USER node` (nome, não UID), por isso o padrão é `frontend.podSecurityContext.runAsUser: 1000`. Com UID arbitrário (OpenShift), o servidor não consegue gravar o `config.json` em `/app/dist/browser/assets` (`EACCES`). Use o [exemplo de filesystem somente leitura](#filesystem-somente-leitura), que monta esse diretório num volume, ou uma imagem construída com o `Dockerfile.dist` do [nds-cprm/dspace-angular](https://github.com/nds-cprm/dspace-angular/tree/rigeo).
+* **frontend:** a imagem oficial declara `USER node` (nome, não UID), por isso o padrão é `frontend.podSecurityContext.runAsUser: 1000`. Com UID arbitrário (OpenShift), o servidor só grava o `config.json` em `/app/dist/browser/assets` porque o chart monta esse diretório num volume (ver [Filesystem somente leitura](#filesystem-somente-leitura)). Outra opção é uma imagem construída com o `Dockerfile.dist` do [nds-cprm/dspace-angular](https://github.com/nds-cprm/dspace-angular/tree/rigeo).
 * **solr:** a imagem declara `USER solr` (nome), por isso o padrão é `solr.podSecurityContext` com `runAsUser: 8983` e `fsGroup: 8983`. `/var/solr` é gravável pelo grupo 0, e a imagem funciona com UID arbitrário.
 
 ## Instalação
@@ -200,7 +200,7 @@ Com `ingress.enabled`, o chart cria o Ingress `<fullname>` a partir de `config.*
 | Parâmetro | Descrição | Padrão | Exemplo |
 | :-- | :-- | :-- | :-- |
 | `<c>.podSecurityContext` | securityContext do pod, combinado com os defaults `runAsNonRoot: true`, `seccompProfile: RuntimeDefault` e `fsGroupChangePolicy: OnRootMismatch`. | backend `{runAsUser: 1000, runAsGroup: 0, fsGroup: 0}`; frontend `{runAsUser: 1000}`; solr `{runAsUser: 8983, fsGroup: 8983}` | `{fsGroup: 0}` |
-| `<c>.securityContext` | securityContext do container, combinado com os defaults `allowPrivilegeEscalation: false` e `capabilities.drop: [ALL]`. Vale também para os init containers do backend. | `{}` | `{readOnlyRootFilesystem: true}` |
+| `<c>.securityContext` | securityContext do container, combinado com os defaults `allowPrivilegeEscalation: false`, `capabilities.drop: [ALL]` e `readOnlyRootFilesystem: true` (ver [Filesystem somente leitura](#filesystem-somente-leitura)). Vale também para os init containers do chart e as tarefas agendadas. | `{}` | `{runAsGroup: 0}` |
 | `serviceAccount.create` | Cria a ServiceAccount `<fullname>`, usada pelos três componentes. | `true` | `false` |
 | `serviceAccount.name` | Nome da ServiceAccount (se não criada pelo chart). | `""` | `dspace` |
 | `serviceAccount.annotations` | Anotações da ServiceAccount. | `{}` | `{example.org/role: repository}` |
@@ -338,102 +338,45 @@ Por componente. Todos aceitam templates, por exemplo `name: "{{ .Release.Name }}
 | `<c>.extraHosts` | Entradas extras no `/etc/hosts` do pod (`hostAliases`). | `[]` | `[{ip: 10.0.0.5, hostnames: [db.local]}]` |
 | `<c>.extraEnv` | Variáveis de ambiente extras (lista de EnvVar). No backend, qualquer propriedade do DSpace pode ser definida assim, com `__P__` no lugar de `.`. | `[]` | `[{name: mail__P__server, value: smtp.example.org}]` |
 | `<c>.extraEnvFrom` | Carrega ConfigMaps/Secrets como variáveis. | `[]` | `[{secretRef: {name: dspace-mail}}]` |
-| `<c>.extraVolumes` | Volumes extras do pod. | `[]` | `[{name: tmp, emptyDir: {}}]` |
-| `<c>.extraVolumeMounts` | Pontos de montagem extras no container principal. | `[]` | `[{name: tmp, mountPath: /tmp}]` |
+| `<c>.extraVolumes` | Volumes extras do pod. | `[]` | `[{name: sitemaps, persistentVolumeClaim: {claimName: dspace-sitemaps}}]` |
+| `<c>.extraVolumeMounts` | Pontos de montagem extras no container principal (no backend, também no `database-migrate` e nas tarefas agendadas). Um volume montado num dos [diretórios graváveis](#filesystem-somente-leitura) substitui o `emptyDir` do chart. | `[]` | `[{name: sitemaps, mountPath: /dspace/sitemaps}]` |
 | `<c>.extraInitContainers` | Init containers extras (depois dos do chart). Cada item recebe os defaults de securityContext. | `[]` | `[{name: init, image: docker.io/library/busybox:1.38, command: [true]}]` |
 | `<c>.extraContainers` | Containers extras (sidecars), com os mesmos defaults de securityContext. | `[]` | `[{name: log-shipper, image: docker.io/fluent/fluent-bit:4.0.3}]` |
 
 ### Filesystem somente leitura
 
-Os três componentes podem rodar com o filesystem da imagem somente leitura, inclusive com UID arbitrário. Além dos volumes que o chart já monta, cada imagem grava em:
+Desde a 1.1.0, os containers rodam com o filesystem da imagem somente leitura (`readOnlyRootFilesystem: true`, padrão da biblioteca `common`), inclusive com UID arbitrário. Além dos volumes de dados, cada imagem grava nos caminhos abaixo, e o chart monta um `emptyDir` em cada um (no backend, também no init container `database-migrate` e nas tarefas agendadas):
 
 | Componente | Caminho | Conteúdo |
 | :-- | :-- | :-- |
 | backend | `/tmp` | temporários da JVM e do Tomcat embutido |
 | backend | `/dspace/log`, `/dspace/upload`, `/dspace/var/oai`, `/dspace/sitemaps`, `/dspace/exports`, `/dspace/imports`, `/dspace/reports`, `/dspace/ctqueues`, `/dspace/ctscripts`, `/dspace/handle-server` | logs em arquivo, uploads em andamento, cache do OAI, sitemaps, exportações e importações, relatórios, filas e scripts da curadoria, servidor de handles |
 | frontend | `/tmp` | `PM2_HOME` (`/tmp/.pm2`) |
-| frontend | `/app/dist/browser/assets` | `config.json`, gravado a cada início. O diretório também tem os arquivos estáticos da interface: o init container `copy-assets` os copia da imagem para o volume |
+| frontend | `/app/dist/browser/assets` | `config.json`, gravado a cada início. O diretório também tem os arquivos estáticos da interface: o init container `copy-assets` (mesma imagem do frontend) os copia da imagem para o volume |
 | solr | `/var/solr` | `solr.xml`, logs e pid (os cores ficam no PVC em `/var/solr/data`) |
 | solr | `/tmp` | temporários do Jetty |
 
-Os diretórios de `/dspace` em `emptyDir` são perdidos quando o pod é recriado. Para manter sitemaps, exportações ou o cache do OAI, troque o `emptyDir` do caminho por um PVC.
+Os diretórios em `emptyDir` são perdidos quando o pod é recriado. Para manter sitemaps, exportações ou o cache do OAI, monte outro volume no mesmo caminho por `extraVolumes`/`extraVolumeMounts`: o `emptyDir` do chart é omitido.
 
 ```yaml
-# readonly-values.yaml
+# sitemaps-values.yaml
 backend:
-  securityContext:
-    readOnlyRootFilesystem: true
   extraVolumes:
-    - {name: tmp, emptyDir: {}}
-    - {name: log, emptyDir: {}}
-    - {name: upload, emptyDir: {}}
-    - {name: oai, emptyDir: {}}
-    - {name: sitemaps, emptyDir: {}}
-    - {name: exports, emptyDir: {}}
-    - {name: imports, emptyDir: {}}
-    - {name: reports, emptyDir: {}}
-    - {name: ctqueues, emptyDir: {}}
-    - {name: ctscripts, emptyDir: {}}
-    - {name: handle-server, emptyDir: {}}
+    - name: sitemaps
+      persistentVolumeClaim:
+        claimName: dspace-sitemaps     # PVC criado antes da instalação
   extraVolumeMounts:
-    - {name: tmp, mountPath: /tmp}
-    - {name: log, mountPath: /dspace/log}
-    - {name: upload, mountPath: /dspace/upload}
-    - {name: oai, mountPath: /dspace/var/oai}
-    - {name: sitemaps, mountPath: /dspace/sitemaps}
-    - {name: exports, mountPath: /dspace/exports}
-    - {name: imports, mountPath: /dspace/imports}
-    - {name: reports, mountPath: /dspace/reports}
-    - {name: ctqueues, mountPath: /dspace/ctqueues}
-    - {name: ctscripts, mountPath: /dspace/ctscripts}
-    - {name: handle-server, mountPath: /dspace/handle-server}
-
-frontend:
-  securityContext:
-    readOnlyRootFilesystem: true
-  extraVolumes:
-    - name: tmp
-      emptyDir: {}
-    - name: assets
-      emptyDir: {}
-  extraVolumeMounts:
-    - name: tmp
-      mountPath: /tmp
-    - name: assets
-      mountPath: /app/dist/browser/assets
-  extraInitContainers:
-    - name: copy-assets
-      # a mesma imagem do frontend
-      image: docker.io/dspace/dspace-angular:dspace-8.1-dist
-      command: ["cp", "-r", "/app/dist/browser/assets/.", "/mnt/assets/"]
-      securityContext:
-        readOnlyRootFilesystem: true
-      volumeMounts:
-        - name: assets
-          mountPath: /mnt/assets
-
-solr:
-  securityContext:
-    readOnlyRootFilesystem: true
-  extraVolumes:
-    - name: tmp
-      emptyDir: {}
-    - name: var-solr
-      emptyDir: {}
-  extraVolumeMounts:
-    - name: tmp
-      mountPath: /tmp
-    - name: var-solr
-      mountPath: /var/solr
+    - name: sitemaps
+      mountPath: /dspace/sitemaps
 ```
 
 ```bash
-helm install my-dspace <nome-do-repositorio>/dspace -f readonly-values.yaml
+helm install my-dspace <nome-do-repositorio>/dspace -f sitemaps-values.yaml
 ```
 
-No frontend, o volume `assets` também resolve o UID arbitrário do OpenShift com a imagem oficial (o `emptyDir` é gravável pelo grupo do pod). Ao trocar `frontend.image`, troque também a imagem do `copy-assets`.
+Se o volume em `/app/dist/browser/assets` for substituído, o chart também omite o `copy-assets`, e quem substituiu passa a preencher o volume.
 
-O Helm substitui listas inteiras: se outro arquivo de values também definir `extraVolumes`, `extraVolumeMounts` ou `extraInitContainers` de um componente, ele precisa repetir os itens do exemplo.
+Values da 1.0.0 que seguiam o exemplo antigo desta seção continuam valendo: os caminhos que eles montam substituem os do chart, e o `copy-assets` deles roda no lugar do do chart (troque a imagem dele junto com `frontend.image`, ou remova os itens e use os do chart). Sidecars e init containers extras (`extraContainers`, `extraInitContainers`) também recebem `readOnlyRootFilesystem: true` por padrão: monte um volume em cada caminho em que eles gravam.
 
 ## Atualização a partir da 0.x
 

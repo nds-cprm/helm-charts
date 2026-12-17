@@ -221,3 +221,41 @@ chaves desconhecidas e roda antes dos templates).
 {{- fail (printf "ingress.host saiu na 1.0.0: os hosts vêm de config.ui.host e config.server.host, e o Ingress só é criado com ingress.enabled: true. %s" $readme) }}
 {{- end }}
 {{- end }}
+
+{{/*
+Diretórios em que cada imagem grava, além dos volumes de dados, com o
+filesystem somente leitura (common.pod.writableVolumes). Um volume do usuário
+montado no mesmo caminho (extraVolumeMounts do componente) substitui o
+emptyDir; por exemplo, um PVC em /dspace/sitemaps para manter os sitemaps.
+*/}}
+{{- define "dspace.backend.writableDirs" -}}
+- {name: tmp, mountPath: /tmp}
+- {name: log, mountPath: /dspace/log}
+- {name: upload, mountPath: /dspace/upload}
+- {name: oai, mountPath: /dspace/var/oai}
+- {name: sitemaps, mountPath: /dspace/sitemaps}
+- {name: exports, mountPath: /dspace/exports}
+- {name: imports, mountPath: /dspace/imports}
+- {name: reports, mountPath: /dspace/reports}
+- {name: ctqueues, mountPath: /dspace/ctqueues}
+- {name: ctscripts, mountPath: /dspace/ctscripts}
+- {name: handle-server, mountPath: /dspace/handle-server}
+{{- end }}
+
+{{/*
+Frontend: /tmp (PM2_HOME) e os assets, onde o SSR grava o config.json a cada
+início (o init container copy-assets copia os arquivos da imagem).
+*/}}
+{{- define "dspace.frontend.writableDirs" -}}
+- {name: tmp, mountPath: /tmp}
+- {name: assets, mountPath: /app/dist/browser/assets}
+{{- end }}
+
+{{/*
+Solr: /var/solr (solr.xml, logs e pid; os cores ficam no PVC em
+/var/solr/data) e /tmp (temporários do Jetty).
+*/}}
+{{- define "dspace.solr.writableDirs" -}}
+- {name: tmp, mountPath: /tmp}
+- {name: var-solr, mountPath: /var/solr}
+{{- end }}
