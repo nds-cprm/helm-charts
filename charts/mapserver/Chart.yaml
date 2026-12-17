@@ -1,11 +1,11 @@
 apiVersion: v2
 name: mapserver
-version: 0.1.0
+version: 1.0.0
+kubeVersion: ">=1.23.0-0"
 description: |-
-  MapServer is an Open Source platform for publishing spatial data and interactive mapping applications to the web. 
-  Originally developed in the mid-1990’s at the University of Minnesota, MapServer is released under an MIT-style 
-  license, and runs on all major platforms (Windows, Linux, Mac OS X). MapServer is not a full-featured GIS system, 
-  nor does it aspire to be.
+  MapServer (FastCGI) para publicar dados espaciais em WMS, WFS, WCS e OGC API, com suporte a
+  Oracle Spatial. A imagem fala só FastCGI: o Service não é exposto para fora do cluster, e um
+  proxy reverso (nginx etc.) fica na frente.
 type: application
 keywords:
   - GIS
@@ -14,12 +14,19 @@ keywords:
   - WMS
   - WFS
   - WCS
+  - OGC API
+  - FastCGI
 home: https://mapserver.org/
 sources:
   - https://github.com/MapServer/MapServer
   - https://github.com/nds-cprm/mapserver-oci
+  - https://github.com/nds-cprm/helm-charts
 maintainers:
   - name: Carlos Eduardo Mota
     email: carlos.mota@sgb.gov.br
 icon: "https://mapserver.org/_static/banner.png"
-appVersion: "7.6.5"
+appVersion: "8.6.7"
+dependencies:
+  - name: common
+    version: 2.0.0
+    repository: file://../common

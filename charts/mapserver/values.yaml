@@ -1,18 +1,106 @@
 # Default values for mapserver.
 # This is a YAML-formatted file.
 # Declare variables to be passed into your templates.
+#
+# A imagem ndscprm/mapserver fala só FastCGI (não HTTP). O Service é sempre
+# ClusterIP e não é exposto para fora do cluster: um proxy reverso com suporte a
+# FastCGI (nginx etc.) fica na frente e é ele que recebe o Ingress ou a Route.
+# Ver "Proxy reverso" no README.
 
+# Número de réplicas (ignorado com autoscaling.enabled). O MapServer não guarda
+# estado: pode ter várias réplicas.
 replicaCount: 1
+
+global:
+  # Registry que substitui o de todas as imagens do chart (mirror, proxy cache,
+  # registry interno do OpenShift). Ex.: harbor.example.org/dockerhub
+  # docker.io/ndscprm/mapserver -> <imageRegistry>/ndscprm/mapserver
+  # Não altera extraContainers.
+  imageRegistry: ""
+  # Segredos de pull usados por todos os pods do chart (inclusive o helm test),
+  # somados a imagePullSecrets. Use junto com imageRegistry para mirror privado.
+  imagePullSecrets: []
+  # - mirror-cred
+  openshift:
+    # Adapta o securityContext ao OpenShift/OKD, removendo runAsUser, runAsGroup,
+    # fsGroup e seLinuxOptions (a SCC restricted-v2 atribui esses valores).
+    #   auto: detecta pela API security.openshift.io/v1 (padrão)
+    #   force: sempre adapta (útil com "helm template" fora do cluster)
+    #   disabled: nunca adapta
+    adaptSecurityContext: auto
 
 image:
   repository: docker.io/ndscprm/mapserver
   pullPolicy: IfNotPresent
-  # Overrides the image tag whose default is the chart appVersion.
+  # Padrão: appVersion do chart. Sempre entre aspas. A tag sem sufixo é a
+  # imagem final (sem Python); -py3.12-mapscript traz o Python MapScript.
+  # As tags são móveis; para fixar um build, use a datada (ex.: "8.6.7-20261221").
   tag: ""
 
 imagePullSecrets: []
 nameOverride: ""
 fullnameOverride: ""
+
+# Número de processos mapserv (MAPSERVER_WORKERS). Um GetMap numa fonte lenta
+# prende um worker até terminar: dimensione junto com o timeout do proxy.
+workers: 4
+
+# Porta FastCGI do container (MAPSERVER_FCGI_PORT; porta nomeada "fastcgi").
+containerPort: 8080
+
+# IPs que podem abrir a porta FastCGI (FCGI_WEB_SERVER_ADDRS, da libfcgi). Só
+# IPs exatos, sem faixas: serve para um proxy de IP fixo. Conexões de outros
+# endereços são fechadas sem resposta, inclusive a do helm test. Num cluster,
+# prefira networkPolicy.
+fcgiWebServerAddrs: []
+# - 10.0.0.5
+
+# mapserver.conf (configuração do MapServer 8). Sem config.file, o chart gera
+# um ConfigMap a partir do mapserver.conf da imagem, montado em
+# /etc/mapserver/mapserver.conf, com:
+#   - as opções fixadas contra parâmetros FastCGI (MS_MAP_BAD_PATTERN,
+#     MS_MAPFILE_PATTERN, MS_MAPFILE "", MS_CONTEXT_*), que não podem ser trocadas;
+#   - MS_MAP_PATTERN (mapPattern), os aliases (maps) e as opções extras (env);
+#   - MS_ENCRYPTION_KEY, com msencrypt.enabled;
+#   - o alias HEALTHCHECK, usado pelas probes e pelo helm test.
+# Mudanças fazem rollout dos pods (o arquivo só é lido quando cada worker inicia).
+config:
+  # Caminho de um mapserver.conf próprio (ex.: no volume dos mapfiles,
+  # /var/lib/mapserver/mapserver.conf). Com ele, o chart não gera o ConfigMap e
+  # ignora mapPattern, maps e env. Mantenha as opções fixadas e o alias
+  # HEALTHCHECK do arquivo da imagem.
+  file: ""
+  # Mapfiles aceitos por caminho (map=/var/lib/mapserver/...).
+  mapPattern: "^/var/lib/mapserver/"
+  # Aliases: map=<ALIAS> (e /mapserver/<ALIAS>/ogcapi na OGC API). Caminhos
+  # absolutos. Os valores passam por tpl. DEFAULT é o mapfile de exemplo da
+  # imagem, escondido quando persistence.mountPath é /var/lib/mapserver/data.
+  maps:
+    DEFAULT: /var/lib/mapserver/data/default.map
+    # GEOLOGIA: /var/lib/mapserver/data/geologia/geologia.map
+  # Opções extras do MapServer, do GDAL ou do PROJ, gravadas no ENV do
+  # mapserver.conf (valem para todos os mapfiles e têm prioridade sobre o
+  # ambiente). Valores sem aspas, escritos como estão: no mapserver.conf, \\
+  # vira \. Opções que devem mudar por variável de ambiente (MS_DEBUGLEVEL,
+  # MS_ERRORFILE) vão em extraEnv.
+  env: {}
+  #   PROJ_NETWORK: "OFF"
+  #   GDAL_HTTP_TIMEOUT: "30"
+
+# Chave do msencrypt, para senhas criptografadas no CONNECTION dos mapfiles
+# (CONNECTION "... password={4D2B...}"). Gere a chave com "msencrypt -keygen
+# mskey.txt" (32 caracteres hexadecimais) e a senha com
+# "msencrypt -key mskey.txt <senha>". O chart monta a chave em
+# /etc/mapserver-key e a informa no mapserver.conf (MS_ENCRYPTION_KEY).
+msencrypt:
+  enabled: false
+  # Chave (gravada no Secret <fullname>-msencrypt). Em GitOps, prefira
+  # existingSecret.
+  key: ""
+  # Secret já existente com a chave (aceita tpl); o chart não cria nenhum.
+  existingSecret: ""
+  # Chave dentro do Secret existente (padrão: mskey).
+  existingSecretKey: ""
 
 serviceAccount:
   # Specifies whether a service account should be created
@@ -23,72 +111,182 @@ serviceAccount:
   # If not set and create is true, a name is generated using the fullname template
   name: ""
 
+# Monta o token da ServiceAccount no pod. O MapServer não chama a API do
+# Kubernetes, então o padrão é false (menos superfície de ataque).
+automountServiceAccountToken: false
+
 podAnnotations: {}
 
-podSecurityContext: {}
-  # fsGroup: 2000
+# Labels extras dos pods (aceitam tpl). Os pods já recebem
+# app.kubernetes.io/name, instance, version e managed-by; chaves iguais a
+# essas são ignoradas.
+podLabels: {}
+#   example.org/team: geo
 
+# securityContext do pod. Combinado com os defaults da biblioteca common:
+#   runAsNonRoot: true
+#   seccompProfile: {type: RuntimeDefault}
+#   fsGroupChangePolicy: OnRootMismatch
+# Cada chave informada aqui substitui a do default. Não fixe runAsUser/fsGroup:
+# no OpenShift/OKD eles são removidos (ver global.openshift). A imagem roda
+# como 1000:0 e funciona com UID arbitrário e grupo 0.
+podSecurityContext: {}
+
+# securityContext do container (vale também para o pod do helm test). Defaults
+# da biblioteca common:
+#   allowPrivilegeEscalation: false
+#   capabilities: {drop: [ALL]}
+#   readOnlyRootFilesystem: true
+# O filesystem da imagem é somente leitura: o chart monta um emptyDir em /tmp.
+# Ver "Filesystem somente leitura" no README.
 securityContext: {}
-  # capabilities:
-  #   drop:
-  #   - ALL
-  # readOnlyRootFilesystem: true
-  # runAsNonRoot: true
-  # runAsUser: 1000
+
+# extra hosts for container's /etc/hosts
+extraHosts: []
+  # - ip: 10.0.0.10
+  #   hostnames:
+  #     - oracle.example.org
+
+# Variáveis de ambiente extras do container, no formato do Kubernetes
+# (aceita valueFrom de ConfigMap/Secret). Os valores passam por "tpl".
+# São lidas na inicialização (MS_DEBUGLEVEL, MS_ERRORFILE, TZ etc.); opções
+# lidas a cada pedido (GDAL, PROJ) vão em config.env.
+extraEnv: []
+# - name: MS_DEBUGLEVEL
+#   value: "2"
+
+# Carrega todas as chaves de ConfigMaps/Secrets como variáveis de ambiente.
+extraEnvFrom: []
+# - configMapRef:
+#     name: mapserver-env
+
+# Volumes extras do pod. Os valores passam por "tpl". É por aqui que entram os
+# mapfiles em ConfigMaps e Secrets (ver "Mapfiles" no README).
+# Mudanças em ConfigMaps/Secrets externos não reiniciam os pods: use
+# "kubectl rollout restart" ou altere uma anotação em podAnnotations.
+# Um volume montado em /tmp substitui o emptyDir do chart.
+extraVolumes: []
+# - name: mapfiles
+#   projected:
+#     sources:
+#       - configMap:
+#           name: mapserver-mapfiles
+#       - secret:
+#           name: mapserver-oracle
+
+# Pontos de montagem extras no container, para os volumes de extraVolumes.
+# Monte mapfiles sempre com readOnly: true.
+extraVolumeMounts: []
+# - name: mapfiles
+#   mountPath: /var/lib/mapserver/maps
+#   readOnly: true
+
+# Init containers extras (rodam antes do mapserver, em ordem). Cada item recebe
+# os defaults de securityContext do container (allowPrivilegeEscalation: false,
+# capabilities.drop [ALL], readOnlyRootFilesystem: true), combinados com o
+# securityContext do item.
+# Com restartPolicy: Always o item vira sidecar nativo (Kubernetes >= 1.29).
+# Imagens com USER root (ex.: busybox) precisam de runAsUser no item em
+# Kubernetes puro; no OpenShift ele é removido e a SCC atribui o UID.
+extraInitContainers: []
+# - name: wait-oracle
+#   image: docker.io/library/busybox:1.38
+#   command: ["sh", "-c", "until nc -z oracle.example.org 1521; do sleep 2; done"]
+#   securityContext:
+#     runAsUser: 65534
+
+# Containers extras no pod (sidecars clássicos, sobem junto com o mapserver).
+# Mesmas regras de securityContext dos init containers.
+extraContainers: []
+
+# Probes do container. Padrão nas três: exec "healthcheck" (script da imagem:
+# pedido FastCGI à porta local, para o alias HEALTHCHECK do mapserver.conf;
+# só passa quando um worker responde e não depende dos mapfiles).
+#   startupProbe:   periodSeconds 5, failureThreshold 12 (até 1 min)
+#   livenessProbe:  periodSeconds 30, timeoutSeconds 5
+#   readinessProbe: periodSeconds 10, timeoutSeconds 5
+# Os campos informados substituem os do padrão, chave a chave. Outro handler
+# substitui o padrão inteiro. enabled: false desliga a probe.
+livenessProbe: {}
+readinessProbe: {}
+startupProbe: {}
 
 service:
+  # Só ClusterIP: a porta FastCGI não pode sair do cluster (o render falha com
+  # outro tipo).
   type: ClusterIP
+  # Porta FastCGI exposta pelo Service; o tráfego vai para a porta "fastcgi" do
+  # container (containerPort).
   port: 8080
-
-ingress:
-  enabled: false
-  className: ""
   annotations: {}
-    # kubernetes.io/ingress.class: nginx
-    # kubernetes.io/tls-acme: "true"
-  hosts:
-    - host: mapserver.apps-crc.testing
-      paths:
-        - path: /mapserver
-          pathType: ImplementationSpecific
-  tls: []
-  #  - secretName: chart-example-tls
-  #    hosts:
-  #      - chart-example.local
+  # Opções:
+  # sessionAffinity: ClientIP
+  # internalTrafficPolicy: Cluster
+  # clusterIP: ""
+  # ipFamilyPolicy: SingleStack
+  # ipFamilies: [IPv4]
+
+# NetworkPolicy da porta FastCGI. Quem fala FastCGI direto com ela pode mudar
+# opções do GDAL a cada pedido, então só o proxy reverso deve chegar nela.
+# Com enabled: true, só os pods de "from" (e o do helm test) entram. A política
+# depende de um CNI que aplique NetworkPolicy (o OpenShift aplica).
+networkPolicy:
+  enabled: false
+  # Lista de NetworkPolicyPeer (aceita tpl).
+  from: []
+  # - podSelector:
+  #     matchLabels:
+  #       app.kubernetes.io/instance: "{{ .Release.Name }}-proxy"
+  # - namespaceSelector:
+  #     matchLabels:
+  #       kubernetes.io/metadata.name: proxy
+
+# Volume de dados dos mapfiles (shapefiles, rasters etc.), montado SOMENTE
+# LEITURA em mountPath (o MapServer carrega qualquer .map em /var/lib/mapserver,
+# então o processo dele não pode gravar ali). Preencha o volume por outro pod.
+# storageClass: "" usa a classe padrão do cluster; "-" gera storageClassName: ""
+# (só liga a PVs pré-criados). O PVC se chama <fullname>.
+# Montado em /var/lib/mapserver/data, esconde o mapfile de exemplo (DEFAULT).
+persistence:
+  enabled: false
+  mountPath: /var/lib/mapserver/data
+  existingClaim: ""
+  storageClass: ""
+  accessModes:
+    - ReadWriteMany
+  size: 100Mi
+  volumeName: ""
+  annotations: {}
+  labels: {}
+  # Mantém o PVC no "helm uninstall" (e ao trocar para existingClaim).
+  keep: true
 
 resources: {}
-  # We usually recommend not to specify default resources and to leave this as a conscious
-  # choice for the user. This also increases chances charts run on environments with little
-  # resources, such as Minikube. If you do want to specify resources, uncomment the following
-  # lines, adjust them as necessary, and remove the curly braces after 'resources:'.
   # limits:
-  #   cpu: 100m
-  #   memory: 128Mi
+  #   memory: 1Gi
   # requests:
   #   cpu: 100m
-  #   memory: 128Mi
+  #   memory: 256Mi
 
 autoscaling:
   enabled: false
   minReplicas: 1
   maxReplicas: 5
   targetCPUUtilizationPercentage: 80
-  targetMemoryUtilizationPercentage: 80
+  # targetMemoryUtilizationPercentage: 80
+
+# PodDisruptionBudget: limita quantos pods podem ser removidos ao mesmo tempo
+# em operações voluntárias (drain de nós, upgrade do cluster).
+# Informe só um de minAvailable ou maxUnavailable (número ou porcentagem).
+# Sem nenhum dos dois: maxUnavailable: 1.
+pdb:
+  enabled: false
+  minAvailable: ""
+  maxUnavailable: ""
+  # unhealthyPodEvictionPolicy: AlwaysAllow
 
 nodeSelector: {}
 
 tolerations: []
 
 affinity: {}
-
-pvc:
-  enabled: false
-  storage: 
-    className: ""
-    size: 100Mi
-    mountPath: /var/lib/mapserver/data
-
-msencrypt:
-  enabled: false
-  key: ""
-  mountPath: /var/lib/mapserver/secrets

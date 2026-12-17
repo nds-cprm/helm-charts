@@ -1,103 +1,126 @@
+{{- include "mapserver.validate" . }}
+{{- /* Filesystem da imagem somente leitura (padrão da common): ver mapserver.writableDirs */}}
+{{- $rw := dict "context" $ "dirs" (include "mapserver.writableDirs" .) }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: {{ include "mapserver.fullname" . }}
+  name: {{ include "common.names.fullname" . }}
   labels:
-    {{- include "mapserver.labels" . | nindent 4 }}
+    {{- include "common.labels.standard" . | nindent 4 }}
 spec:
   {{- if not .Values.autoscaling.enabled }}
-  replicas: {{ .Values.replicaCount }}
+  replicas: {{ int .Values.replicaCount }}
   {{- end }}
   selector:
     matchLabels:
-      {{- include "mapserver.selectorLabels" . | nindent 6 }}
+      {{- include "common.labels.matchLabels" . | nindent 6 }}
   template:
     metadata:
-      {{- with .Values.podAnnotations }}
       annotations:
-        {{- toYaml . | nindent 8 }}
-      {{- end }}
+        {{- /* o mapserver.conf e a chave são lidos só quando cada worker inicia */}}
+        {{- include "common.annotations.checksum" (dict "context" $ "files" (list "configmap.yaml" "secret.yaml")) | nindent 8 }}
+        {{- with .Values.podAnnotations }}
+        {{- include "common.tplvalues.render" (dict "value" . "context" $) | nindent 8 }}
+        {{- end }}
       labels:
-        {{- include "mapserver.selectorLabels" . | nindent 8 }}
+        {{- include "common.labels.pod" . | nindent 8 }}
     spec:
-      {{- with .Values.imagePullSecrets }}
-      imagePullSecrets:
-        {{- toYaml . | nindent 8 }}
+      {{- with (include "common.pod.imagePullSecrets" .) }}
+      {{- . | nindent 6 }}
       {{- end }}
-      serviceAccountName: {{ include "mapserver.serviceAccountName" . }}
+      serviceAccountName: {{ include "common.names.serviceAccountName" . }}
+      {{ include "common.pod.automountServiceAccountToken" . }}
       securityContext:
-        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+        {{- include "common.securityContext.pod" . | nindent 8 }}
       volumes:
-        {{- if .Values.pvc.enabled }}
-        - name: mapserver-data
-          persistentVolumeClaim:
-            claimName: {{ include "mapserver.fullname" . }}-pvc
+        {{- if not .Values.config.file }}
+        - name: config
+          configMap:
+            name: {{ include "common.names.fullname" . }}-config
         {{- end }}
         {{- if .Values.msencrypt.enabled }}
-        - name: mapserver-encrypt-key
+        - name: msencrypt
           secret:
-            secretName: {{ include "mapserver.fullname" . }}
+            secretName: {{ include "mapserver.msencrypt.secretName" . }}
+            items:
+              - key: {{ include "mapserver.msencrypt.secretKey" . }}
+                path: {{ include "mapserver.msencrypt.secretKey" . }}
         {{- end }}
+        {{- if .Values.persistence.enabled }}
+        {{- include "common.pvc.volume" (dict "context" $ "name" "data") | nindent 8 }}
+        {{- end }}
+        {{- with (include "common.pod.writableVolumes" $rw) }}
+        {{- . | nindent 8 }}
+        {{- end }}
+        {{- with (include "common.pod.extraVolumes" .) }}
+        {{- . | nindent 8 }}
+        {{- end }}
+      {{- with (include "common.pod.hostAliases" .) }}
+      {{- . | nindent 6 }}
+      {{- end }}
+      {{- with (include "common.pod.extraInitContainers" .) }}
+      initContainers:
+        {{- . | nindent 8 }}
+      {{- end }}
       containers:
         - name: {{ .Chart.Name }}
           securityContext:
-            {{- toYaml .Values.securityContext | nindent 12 }}
-          image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
+            {{- include "common.securityContext.container" . | nindent 12 }}
+          image: {{ include "common.images.image" . | quote }}
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           env:
-            {{- if .Values.msencrypt.enabled }}
-            - name: MS_ENCRYPTION_KEY
-              valueFrom:
-                secretKeyRef:
-                  name: {{ include "mapserver.fullname" . }}
-                  key: MS_ENCRYPTION_KEY
+            - name: MAPSERVER_FCGI_PORT
+              value: {{ .Values.containerPort | quote }}
+            - name: MAPSERVER_WORKERS
+              value: {{ .Values.workers | quote }}
+            - name: MAPSERVER_CONFIG_FILE
+              value: {{ include "mapserver.configFile" . | quote }}
+            {{- with .Values.fcgiWebServerAddrs }}
+            - name: FCGI_WEB_SERVER_ADDRS
+              value: {{ join "," . | quote }}
             {{- end }}
+            {{- with (include "common.container.extraEnv" .) }}
+            {{- . | nindent 12 }}
+            {{- end }}
+          {{- with (include "common.container.extraEnvFrom" .) }}
+          envFrom:
+            {{- . | nindent 12 }}
+          {{- end }}
+          ports:
+            - name: fastcgi
+              containerPort: {{ .Values.containerPort }}
+              protocol: TCP
           volumeMounts:
-            {{- if .Values.pvc.enabled }}
-            - name: mapserver-data
-              mountPath: {{ .Values.pvc.storage.mountPath }}
-            {{- end }}
-            {{- if .Values.msencrypt.enabled }}
-            - name: mapserver-encrypt-key
-              mountPath: {{ .Values.msencrypt.mountPath }}          
+            {{- if not .Values.config.file }}
+            - name: config
+              mountPath: {{ include "mapserver.configDir" . }}
               readOnly: true
             {{- end }}
-          ports:
-            - name: http
-              containerPort: {{ .Values.service.port }}
-              protocol: TCP          
-          livenessProbe:
-            {{- if contains "fcgi" .Values.image.tag }}
-            exec:
-              command:
-                - /usr/bin/pidof
-                - "-xsq"
-                - mapserv
-            {{- else }}
-            httpGet:
-              path: /
-              port: http
+            {{- if .Values.msencrypt.enabled }}
+            - name: msencrypt
+              mountPath: {{ include "mapserver.keyDir" . }}
+              readOnly: true
             {{- end }}
-          readinessProbe:
-            {{- if contains "fcgi" .Values.image.tag }}
-            tcpSocket:
-              port: http
-            {{- else }}
-            httpGet:
-              path: /
-              port: http
+            {{- if .Values.persistence.enabled }}
+            {{- /* somente leitura: o MapServer carrega qualquer .map em /var/lib/mapserver */}}
+            - name: data
+              mountPath: {{ .Values.persistence.mountPath }}
+              readOnly: true
             {{- end }}
+            {{- with (include "common.container.writableVolumeMounts" $rw) }}
+            {{- . | nindent 12 }}
+            {{- end }}
+            {{- with (include "common.container.extraVolumeMounts" .) }}
+            {{- . | nindent 12 }}
+            {{- end }}
+          {{- with (include "common.container.probes" (dict "context" $ "defaults" (include "mapserver.probes.defaults" .))) }}
+          {{- . | nindent 10 }}
+          {{- end }}
           resources:
             {{- toYaml .Values.resources | nindent 12 }}
-      {{- with .Values.nodeSelector }}
-      nodeSelector:
-        {{- toYaml . | nindent 8 }}
-      {{- end }}
-      {{- with .Values.affinity }}
-      affinity:
-        {{- toYaml . | nindent 8 }}
-      {{- end }}
-      {{- with .Values.tolerations }}
-      tolerations:
-        {{- toYaml . | nindent 8 }}
+        {{- with (include "common.pod.extraContainers" .) }}
+        {{- . | nindent 8 }}
+        {{- end }}
+      {{- with (include "common.pod.scheduling" .) }}
+      {{- . | nindent 6 }}
       {{- end }}

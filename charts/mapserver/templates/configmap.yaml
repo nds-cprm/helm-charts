@@ -1,0 +1,42 @@
+{{- if not .Values.config.file }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "common.names.fullname" . }}-config
+  labels:
+    {{- include "common.labels.standard" . | nindent 4 }}
+data:
+  mapserver.conf: |
+    #
+    # mapserver.conf gerado pelo chart (https://mapserver.org/mapfile/config.html).
+    # Base: etc/mapserver.conf da imagem ndscprm/mapserver.
+    #
+    # No FastCGI, o ambiente que o MapServer lê a cada requisição são os
+    # parâmetros FastCGI dela. As opções que decidem qual arquivo é aberto
+    # ficam fixadas aqui, e os valores do ENV têm prioridade.
+    #
+    CONFIG
+      ENV
+        MS_MAP_PATTERN "{{ .Values.config.mapPattern }}"
+        MS_MAP_BAD_PATTERN "[/\\\\]{2}|[/\\\\]?\.+[/\\\\]|,"
+        MS_MAPFILE_PATTERN "\.map$"
+        MS_MAPFILE ""
+        MS_CONTEXT_PATTERN "^$"
+        MS_CONTEXT_BAD_PATTERN "[/\\\\]{2}|[/\\\\]?\.+[/\\\\]|,"
+        OGCAPI_HTML_TEMPLATE_DIRECTORY "/opt/geosgb/share/mapserver/ogcapi/templates/html-bootstrap/"
+        {{- if .Values.msencrypt.enabled }}
+        MS_ENCRYPTION_KEY "{{ include "mapserver.keyDir" . }}/{{ include "mapserver.msencrypt.secretKey" . }}"
+        {{- end }}
+        {{- range $k, $v := .Values.config.env }}
+        {{ $k }} "{{ tpl (toString $v) $ }}"
+        {{- end }}
+      END
+
+      MAPS
+        {{- range $k, $v := .Values.config.maps }}
+        {{ $k }} "{{ tpl (toString $v) $ }}"
+        {{- end }}
+        HEALTHCHECK "/opt/geosgb/etc/healthcheck.map"
+      END
+    END
+{{- end }}
