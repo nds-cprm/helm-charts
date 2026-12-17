@@ -95,6 +95,40 @@ entries:
   dspace:
   - apiVersion: v2
     appVersion: dspace-8.1
+    created: "2026-12-17T14:41:04.34103766Z"
+    dependencies:
+    - name: common
+      repository: file://../common
+      version: 1.0.0
+    description: DSpace is an open source repository application that allows you to
+      capture, store, index, preserve and distribute your digital material including
+      text, video, audio and data. DSpace provides a way to manage your materials
+      and publications in a professionally maintained repository to give them greater
+      visibility and accessibility over time.
+    digest: 84964646176e99459e95df21fbd5517d94779da964cdf912fbc595279605a842
+    home: https://dspace.lyrasis.org/
+    icon: http://dspace.lyrasis.org/wp-content/uploads/2021/10/DSpace-logo-light.png
+    keywords:
+    - Repository
+    - Catalog
+    - Documents
+    kubeVersion: '>=1.23.0-0'
+    maintainers:
+    - email: carlos.mota@sgb.gov.br
+      name: Carlos Eduardo Mota
+    - email: marcelo.zoel@sgb.gov.br
+      name: Marcelo Zoel
+    name: dspace
+    sources:
+    - https://github.com/DSpace/DSpace
+    - https://github.com/DSpace/dspace-angular
+    - https://github.com/nds-cprm/dspace-angular
+    type: application
+    urls:
+    - https://github.com/nds-cprm/helm-charts/releases/download/dspace-1.0.0/dspace-1.0.0.tgz
+    version: 1.0.0
+  - apiVersion: v2
+    appVersion: dspace-8.1
     created: "2025-06-20T02:13:23.604466351Z"
     description: DSpace is an open source repository application that allows you to
       capture, store,  index, preserve and distribute your digital material including
@@ -300,6 +334,38 @@ entries:
     - https://github.com/nds-cprm/helm-charts/releases/download/dspace-0.1.0/dspace-0.1.0.tgz
     version: 0.1.0
   geonetwork:
+  - apiVersion: v2
+    appVersion: 3.10.2
+    created: "2026-12-17T14:41:04.573383737Z"
+    dependencies:
+    - name: common
+      repository: file://../common
+      version: 1.0.0
+    description: GeoNetwork is a catalog application to manage spatially referenced
+      resources. It provides powerful metadata editing and search functions as well
+      as an interactive web map viewer. It is currently used in numerous Spatial Data
+      Infrastructure initiatives across the world
+    digest: 7a234871aa73bb919eaa06b6c833a0657a4c48e28961daa141ae3be017b88a67
+    home: https://geonetwork-opensource.org/
+    icon: https://geonetwork-opensource.org/_static/chrome/geonetwork3-logo.png
+    keywords:
+    - GIS
+    - FOSS4G
+    - catalog
+    - CSW
+    - metadata
+    kubeVersion: '>=1.23.0-0'
+    maintainers:
+    - email: carlos.mota@sgb.gov.br
+      name: Carlos Eduardo Mota
+    name: geonetwork
+    sources:
+    - https://github.com/geonetwork/core-geonetwork
+    - https://github.com/nds-cprm/geonetwork-oci
+    type: application
+    urls:
+    - https://github.com/nds-cprm/helm-charts/releases/download/geonetwork-1.0.0/geonetwork-1.0.0.tgz
+    version: 1.0.0
   - apiVersion: v2
     appVersion: 3.10.2
     created: "2025-06-19T21:18:58.130330107Z"
@@ -1895,6 +1961,37 @@ entries:
     urls:
     - https://github.com/nds-cprm/helm-charts/releases/download/nginx-0.1.0/nginx-0.1.0.tgz
     version: 0.1.0
+  postgresql:
+  - apiVersion: v2
+    appVersion: "18.7"
+    created: "2026-12-17T14:41:04.841975772Z"
+    dependencies:
+    - name: common
+      repository: file://../common
+      version: 1.0.0
+    description: 'PostgreSQL (imagem oficial; PostGIS opcional) para desenvolvimento
+      e testes. Uma instância, sem replicação, backup ou tuning: não use em produção.'
+    digest: b787d305d72215308194f49933ae01c59e6ab5dfb2b492f0e9d2cebc10bb4da4
+    home: https://www.postgresql.org/
+    icon: https://www.postgresql.org/media/img/about/press/elephant.png
+    keywords:
+    - postgresql
+    - postgis
+    - database
+    - development
+    kubeVersion: '>=1.23.0-0'
+    maintainers:
+    - email: carlos.mota@sgb.gov.br
+      name: Carlos Eduardo Mota
+    name: postgresql
+    sources:
+    - https://github.com/docker-library/postgres
+    - https://github.com/postgis/docker-postgis
+    - https://github.com/nds-cprm/helm-charts
+    type: application
+    urls:
+    - https://github.com/nds-cprm/helm-charts/releases/download/postgresql-1.0.0/postgresql-1.0.0.tgz
+    version: 1.0.0
   sqlserver:
   - apiVersion: v2
     appVersion: 2022-latest
@@ -1906,4 +2003,4 @@ entries:
     urls:
     - https://github.com/nds-cprm/helm-charts/releases/download/sqlserver-0.1.0/sqlserver-0.1.0.tgz
     version: 0.1.0
-generated: "2026-12-15T01:25:42.588577388Z"
+generated: "2026-12-17T14:41:04.842081741Z"
