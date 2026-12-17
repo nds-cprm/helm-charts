@@ -76,3 +76,17 @@ readinessProbe:
   successThreshold: 1
   failureThreshold: 3
 {{- end }}
+
+{{/*
+Diretórios em que a imagem grava, além dos dados, com o filesystem somente
+leitura (common.pod.writableVolumes). Um volume do usuário montado no mesmo
+caminho (extraVolumeMounts) substitui o emptyDir.
+  /var/run/postgresql  socket Unix e o lock dele
+  /tmp                 passwd/group do nss_wrapper (UID que não existe na imagem)
+*/}}
+{{- define "postgresql.writableDirs" -}}
+- name: run
+  mountPath: /var/run/postgresql
+- name: tmp
+  mountPath: /tmp
+{{- end }}

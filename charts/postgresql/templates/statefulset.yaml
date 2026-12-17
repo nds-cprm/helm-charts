@@ -36,6 +36,9 @@ spec:
       {{- if $initdbCM }}
       {{- $volumes = append $volumes (printf "- name: initdb\n  configMap:\n    name: %s" $initdbCM) }}
       {{- end }}
+      {{- /* Filesystem da imagem somente leitura (padrão da common): ver postgresql.writableDirs */}}
+      {{- $rw := dict "context" $ "dirs" (include "postgresql.writableDirs" .) }}
+      {{- $volumes = append $volumes (include "common.pod.writableVolumes" $rw) }}
       {{- $volumes = append $volumes (include "common.pod.extraVolumes" .) }}
       {{- with (without $volumes "" | join "\n") }}
       volumes:
@@ -97,6 +100,9 @@ spec:
           volumeMounts:
             - name: data
               mountPath: /var/lib/postgresql/data
+            {{- with (include "common.container.writableVolumeMounts" $rw) }}
+            {{- . | nindent 12 }}
+            {{- end }}
             {{- /* Scripts do chart: um subPath por arquivo, para não esconder os
                    scripts da própria imagem (o 10_postgis.sh da postgis/postgis).
                    ConfigMap existente: as chaves não são conhecidas no render,

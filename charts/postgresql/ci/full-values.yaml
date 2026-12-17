@@ -92,16 +92,15 @@ affinity:
             - key: kubernetes.io/os
               operator: In
               values: [linux]
-# Exemplo "Filesystem somente leitura" do README
 securityContext:
   readOnlyRootFilesystem: true
+# Substitui o emptyDir do chart em /tmp (exemplo do README); /var/run/postgresql
+# continua com o do chart.
 extraVolumes:
-  - name: run
-    emptyDir: {}
-  - name: tmp
-    emptyDir: {}
+  - name: tmp-memoria
+    emptyDir:
+      medium: Memory
+      sizeLimit: 64Mi
 extraVolumeMounts:
-  - name: run
-    mountPath: /var/run/postgresql
-  - name: tmp
+  - name: tmp-memoria
     mountPath: /tmp

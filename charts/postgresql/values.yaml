@@ -111,8 +111,9 @@ podSecurityContext:
 # securityContext do container. Defaults da biblioteca common:
 #   allowPrivilegeEscalation: false
 #   capabilities: {drop: [ALL]}
-# Para rodar com o filesystem da imagem somente leitura, veja o exemplo
-# "Filesystem somente leitura" no README.
+#   readOnlyRootFilesystem: true
+# O filesystem da imagem é somente leitura: o chart monta um emptyDir em
+# /var/run/postgresql e /tmp. Ver "Filesystem somente leitura" no README.
 securityContext: {}
 
 # Prazo para o desligamento. O preStop roda "pg_ctl stop -m fast" com este
@@ -129,14 +130,16 @@ extraEnv: []
 
 extraEnvFrom: []
 
-# Volumes extras do pod. Os valores passam por "tpl".
+# Volumes extras do pod. Os valores passam por "tpl". Um volume montado em
+# /var/run/postgresql ou /tmp substitui o emptyDir do chart nesse caminho.
 extraVolumes: []
-# - name: run            # necessário com readOnlyRootFilesystem: true (ver README)
-#   emptyDir: {}
+# - name: tmp
+#   emptyDir:
+#     sizeLimit: 256Mi
 
 extraVolumeMounts: []
-# - name: run
-#   mountPath: /var/run/postgresql
+# - name: tmp
+#   mountPath: /tmp
 
 extraInitContainers: []
 extraContainers: []

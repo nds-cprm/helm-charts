@@ -180,7 +180,7 @@ O Kubernetes encerra o container com SIGTERM, que no PostgreSQL é o desligament
 | Parâmetro | Descrição | Padrão | Exemplo |
 | :-- | :-- | :-- | :-- |
 | `podSecurityContext` | securityContext do pod. Combinado com os defaults `runAsNonRoot: true`, `seccompProfile: RuntimeDefault` e `fsGroupChangePolicy: OnRootMismatch`. Os campos `runAsUser`, `runAsGroup` e `fsGroup` são removidos no OpenShift/OKD. | `{runAsUser: 999, runAsGroup: 999, fsGroup: 999}` | `{runAsUser: 1000680000, runAsGroup: 0, fsGroup: 0}` |
-| `securityContext` | securityContext do container. Combinado com os defaults `allowPrivilegeEscalation: false` e `capabilities.drop: [ALL]`. Para o filesystem somente leitura, ver [o exemplo](#filesystem-somente-leitura). | `{}` | `{readOnlyRootFilesystem: true}` |
+| `securityContext` | securityContext do container. Combinado com os defaults `allowPrivilegeEscalation: false`, `capabilities.drop: [ALL]` e `readOnlyRootFilesystem: true` (ver [Filesystem somente leitura](#filesystem-somente-leitura)). | `{}` | `{runAsGroup: 0}` |
 | `serviceAccount.create` | Cria uma ServiceAccount. | `true` | `false` |
 | `serviceAccount.name` | Nome da ServiceAccount (se não criada pelo chart). | `""` | `banco` |
 | `serviceAccount.annotations` | Anotações da ServiceAccount. | `{}` | `{example.org/role: database}` |
@@ -234,43 +234,39 @@ Todos aceitam templates, por exemplo `name: "{{ .Release.Name }}-config"`.
 | `extraHosts` | Entradas extras no `/etc/hosts` do pod (`hostAliases`). | `[]` | `[{ip: 10.0.0.5, hostnames: [db.local]}]` |
 | `extraEnv` | Variáveis de ambiente extras (lista de EnvVar; aceita `valueFrom`). | `[]` | `[{name: TZ, value: America/Sao_Paulo}]` |
 | `extraEnvFrom` | Carrega todas as chaves de ConfigMaps/Secrets como variáveis. | `[]` | `[{configMapRef: {name: banco-env}}]` |
-| `extraVolumes` | Volumes extras do pod. | `[]` | `[{name: tmp, emptyDir: {}}]` |
-| `extraVolumeMounts` | Pontos de montagem extras no container. | `[]` | `[{name: tmp, mountPath: /tmp}]` |
+| `extraVolumes` | Volumes extras do pod. | `[]` | `[{name: tmp, emptyDir: {medium: Memory}}]` |
+| `extraVolumeMounts` | Pontos de montagem extras no container. Um volume montado num dos [diretórios graváveis](#filesystem-somente-leitura) substitui o `emptyDir` do chart. | `[]` | `[{name: tmp, mountPath: /tmp}]` |
 | `extraInitContainers` | Init containers extras, com os defaults de securityContext do container. Com `restartPolicy: Always`, viram sidecars nativos (Kubernetes ≥ 1.29). | `[]` | `[{name: init, image: docker.io/library/busybox:1.38, command: [true]}]` |
 | `extraContainers` | Containers extras no pod (sidecars). Imagens com USER root precisam de `securityContext.runAsUser` no item em Kubernetes puro. | `[]` | `[{name: sidecar, image: docker.io/library/busybox:1.38, command: [sleep, infinity]}]` |
 
 ### Filesystem somente leitura
 
-O PostgreSQL pode rodar com o filesystem da imagem somente leitura. Além do volume de dados (já montado pelo chart), a imagem grava em:
+Desde a 1.1.0, o container roda com o filesystem da imagem somente leitura (`readOnlyRootFilesystem: true`, padrão da biblioteca `common`). Além do volume de dados, a imagem grava nos caminhos abaixo, e o chart monta um `emptyDir` em cada um:
 
 | Caminho | Conteúdo |
 | :------ | :------- |
 | `/var/run/postgresql` | socket Unix e o arquivo de lock dele |
 | `/tmp` | `passwd`/`group` do nss_wrapper, criados pelo entrypoint quando o UID não existe na imagem (OpenShift). Sem esse volume, o pod falha com `mktemp: failed to create file via template '/tmp/tmp.XXXXXXXXXX': Read-only file system` |
 
-Monte um `emptyDir` em cada um:
+Vale também para a imagem do PostGIS. Para trocar um desses `emptyDir`, monte outro volume no mesmo caminho: o do chart é omitido.
 
 ```yaml
-# readonly-values.yaml
-securityContext:
-  readOnlyRootFilesystem: true
+# tmp-values.yaml
 extraVolumes:
-  - name: run
-    emptyDir: {}
   - name: tmp
-    emptyDir: {}
+    emptyDir:
+      medium: Memory
+      sizeLimit: 64Mi
 extraVolumeMounts:
-  - name: run
-    mountPath: /var/run/postgresql
   - name: tmp
     mountPath: /tmp
 ```
 
 ```bash
-helm install banco <nome-do-repositorio>/postgresql -f readonly-values.yaml
+helm install banco <nome-do-repositorio>/postgresql -f tmp-values.yaml
 ```
 
-O exemplo vale também para a imagem do PostGIS. O Helm substitui listas inteiras: se outro arquivo de values também definir `extraVolumes` ou `extraVolumeMounts`, ele precisa repetir os dois itens.
+Values da 1.0.0 que já montavam esses caminhos continuam valendo. Sidecars e init containers extras (`extraContainers`, `extraInitContainers`) também recebem `readOnlyRootFilesystem: true` por padrão: monte um volume em cada caminho em que eles gravam.
 
 ## Contribuições
 
