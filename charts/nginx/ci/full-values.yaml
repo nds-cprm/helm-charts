@@ -1,5 +1,5 @@
 # Exercita todos os recursos opcionais do chart (usado pelo ct e pelo kubeconform no CI)
-# Root fs somente leitura, com o emptyDir de /tmp em extraVolumes (exemplo do README)
+# /tmp em extraVolumes substitui o emptyDir do chart (exemplo do README)
 securityContext:
   readOnlyRootFilesystem: true
 imagePullSecrets:

@@ -65,12 +65,11 @@ podSecurityContext: {}
 # securityContext do container. Defaults da biblioteca common:
 #   allowPrivilegeEscalation: false
 #   capabilities: {drop: [ALL]}
-# Para rodar com o filesystem da imagem somente leitura, use
-# readOnlyRootFilesystem: true junto com um emptyDir em /tmp (extraVolumes e
-# extraVolumeMounts), onde o nginx grava o pid e os temporários. Ver o exemplo
-# "Filesystem somente leitura" no README.
+#   readOnlyRootFilesystem: true
+# O filesystem da imagem é somente leitura: o chart monta um emptyDir em /tmp,
+# onde o nginx grava o pid e os temporários. Ver "Filesystem somente leitura"
+# no README.
 securityContext: {}
-  # readOnlyRootFilesystem: true
 
 # extra hosts for container's /etc/hosts
 extraHosts: []
@@ -108,9 +107,9 @@ extraEnvFrom: []
 # ConfigMap ou Secret em /usr/share/nginx/html ou /etc/nginx/conf.d.
 # Mudanças nesses recursos não reiniciam os pods: use
 # "kubectl rollout restart" ou altere uma anotação em podAnnotations.
+# Um volume montado em /tmp substitui o emptyDir do chart (ex.: emptyDir com
+# sizeLimit ou medium: Memory).
 extraVolumes: []
-# - name: tmp            # necessário com readOnlyRootFilesystem: true
-#   emptyDir: {}
 # - name: html
 #   configMap:
 #     name: "{{ .Release.Name }}-html"
@@ -120,8 +119,6 @@ extraVolumes: []
 
 # Pontos de montagem extras no container, para os volumes de extraVolumes.
 extraVolumeMounts: []
-# - name: tmp
-#   mountPath: /tmp
 # - name: html
 #   mountPath: /usr/share/nginx/html
 #   readOnly: true
@@ -131,7 +128,8 @@ extraVolumeMounts: []
 
 # Init containers extras (rodam antes do nginx, em ordem). Cada item recebe os
 # defaults de securityContext do container (allowPrivilegeEscalation: false,
-# capabilities.drop [ALL]), combinados com o securityContext do item.
+# capabilities.drop [ALL], readOnlyRootFilesystem: true), combinados com o
+# securityContext do item.
 # Com restartPolicy: Always o item vira sidecar nativo (Kubernetes >= 1.29):
 # sobe antes do nginx e fica rodando.
 # Imagens com USER root (ex.: busybox) precisam de runAsUser no item em

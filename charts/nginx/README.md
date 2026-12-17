@@ -102,7 +102,7 @@ Valem para todas as imagens e todos os pods do chart, inclusive o do `helm test`
 | Parâmetro | Descrição | Padrão | Exemplo |
 | :-- | :-- | :-- | :-- |
 | `podSecurityContext` | securityContext do pod. Combinado com os defaults `runAsNonRoot: true`, `seccompProfile: RuntimeDefault` e `fsGroupChangePolicy: OnRootMismatch`. | `{}` | `{fsGroup: 101}` |
-| `securityContext` | securityContext do container. Combinado com os defaults `allowPrivilegeEscalation: false` e `capabilities.drop: [ALL]`. Para o filesystem somente leitura, ver [o exemplo](#filesystem-somente-leitura). | `{}` | `{readOnlyRootFilesystem: true}` |
+| `securityContext` | securityContext do container. Combinado com os defaults `allowPrivilegeEscalation: false`, `capabilities.drop: [ALL]` e `readOnlyRootFilesystem: true` (ver [Filesystem somente leitura](#filesystem-somente-leitura)). | `{}` | `{capabilities: {drop: [ALL], add: [NET_BIND_SERVICE]}}` |
 | `serviceAccount.create` | Indica se uma ServiceAccount deve ser criada. | `false` | `true` |
 | `serviceAccount.name` | Nome da ServiceAccount a ser usada (se não criado automaticamente). | `""` | `nginx-web` |
 | `serviceAccount.annotations` | Anotações a serem adicionadas à ServiceAccount. | `{}` | `{example.org/role: web}` |
@@ -216,49 +216,44 @@ extraVolumeMounts:
 
 ### Filesystem somente leitura
 
-O nginx pode rodar com o filesystem da imagem somente leitura. Ele só grava em `/tmp` (o pid e os temporários `client_temp`, `proxy_temp` etc.); os logs já vão para stdout e stderr. Monte um `emptyDir` em `/tmp`:
+Desde a 1.1.0, o container roda com o filesystem da imagem somente leitura (`readOnlyRootFilesystem: true`, padrão da biblioteca `common`). O nginx só grava em `/tmp` (o pid e os temporários `client_temp`, `proxy_temp` etc.; os logs já vão para stdout e stderr), e o chart monta um `emptyDir` ali.
+
+Para trocar esse `emptyDir` (por exemplo, para limitar o tamanho ou usar memória), monte outro volume em `/tmp`: o do chart é omitido.
 
 ```yaml
-# readonly-values.yaml
-securityContext:
-  readOnlyRootFilesystem: true
+# tmp-values.yaml
 extraVolumes:
   - name: tmp
-    emptyDir: {}          # aceita sizeLimit (ex.: 256Mi) ou medium: Memory
+    emptyDir:
+      sizeLimit: 256Mi    # ou medium: Memory
 extraVolumeMounts:
   - name: tmp
     mountPath: /tmp
 ```
 
 ```bash
-helm install my-nginx <nome-do-repositorio>/nginx -f readonly-values.yaml
+helm install my-nginx <nome-do-repositorio>/nginx -f tmp-values.yaml
 ```
 
-Para servir conteúdo próprio, acrescente os volumes do html e da configuração (ver acima) às mesmas listas. O Helm substitui listas inteiras: se outro arquivo de values também definir `extraVolumes` ou `extraVolumeMounts`, ele precisa repetir o item `tmp`. Sem ele, o pod não sobe (`mkdir() "/tmp/proxy_temp" failed (30: Read-only file system)`).
+Values da 1.0.x que já montavam `/tmp` continuam valendo. Sidecars e init containers extras (`extraContainers`, `extraInitContainers`) também recebem `readOnlyRootFilesystem: true` por padrão: monte um volume em cada caminho em que eles gravam.
 
 Os scripts do entrypoint da imagem que alteram arquivos em `/etc/nginx` não fazem efeito com o filesystem somente leitura: o `listen` IPv6 não é adicionado ao `default.conf`, e um modelo em `/etc/nginx/templates` não é processado (ver abaixo).
 
 ### Modelos com variáveis de ambiente (envsubst)
 
-O entrypoint da imagem gera a configuração a partir de `/etc/nginx/templates/*.template`, substituindo as variáveis de ambiente, e grava o resultado em `/etc/nginx/conf.d`. Com o filesystem somente leitura, o script não tem onde gravar: o erro aparece só no log, e o nginx sobe com a página padrão. Nesse caso, monte também um `emptyDir` em `/etc/nginx/conf.d`:
+O entrypoint da imagem gera a configuração a partir de `/etc/nginx/templates/*.template`, substituindo as variáveis de ambiente, e grava o resultado em `/etc/nginx/conf.d`. Com o filesystem somente leitura, o script não tem onde gravar: o erro aparece só no log, e o nginx sobe com a página padrão. Nesse caso, monte um `emptyDir` em `/etc/nginx/conf.d`:
 
 ```yaml
-securityContext:
-  readOnlyRootFilesystem: true
 extraEnv:
   - name: BACKEND_HOST
     value: api.example.org
 extraVolumes:
-  - name: tmp
-    emptyDir: {}
   - name: templates
     configMap:
       name: meu-nginx-templates   # chave default.conf.template
   - name: confd
     emptyDir: {}
 extraVolumeMounts:
-  - name: tmp
-    mountPath: /tmp
   - name: templates
     mountPath: /etc/nginx/templates
     readOnly: true

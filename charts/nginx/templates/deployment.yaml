@@ -1,3 +1,6 @@
+{{- /* Filesystem da imagem somente leitura (padrão da common): a imagem só
+       grava em /tmp (pid e client_temp, proxy_temp...). Ver nginx.writableDirs. */}}
+{{- $rw := dict "context" $ "dirs" (include "nginx.writableDirs" .) }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -27,10 +30,13 @@ spec:
       {{ include "common.pod.automountServiceAccountToken" . }}
       securityContext:
         {{- include "common.securityContext.pod" . | nindent 8 }}
-      {{- with (include "common.pod.extraVolumes" .) }}
       volumes:
+        {{- with (include "common.pod.writableVolumes" $rw) }}
         {{- . | nindent 8 }}
-      {{- end }}
+        {{- end }}
+        {{- with (include "common.pod.extraVolumes" .) }}
+        {{- . | nindent 8 }}
+        {{- end }}
       {{- with (include "common.pod.hostAliases" .) }}
       {{- . | nindent 6 }}
       {{- end }}
@@ -56,10 +62,13 @@ spec:
             - name: http
               containerPort: {{ .Values.containerPort }}
               protocol: TCP
-          {{- with (include "common.container.extraVolumeMounts" .) }}
           volumeMounts:
+            {{- with (include "common.container.writableVolumeMounts" $rw) }}
             {{- . | nindent 12 }}
-          {{- end }}
+            {{- end }}
+            {{- with (include "common.container.extraVolumeMounts" .) }}
+            {{- . | nindent 12 }}
+            {{- end }}
           {{- with (include "common.container.probes" (dict "context" $ "defaults" (include "nginx.probes.defaults" .))) }}
           {{- . | nindent 10 }}
           {{- end }}

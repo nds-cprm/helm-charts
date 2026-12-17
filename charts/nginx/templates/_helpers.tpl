@@ -41,3 +41,14 @@ readinessProbe:
     path: /
     port: http
 {{- end }}
+
+{{/*
+Diretórios em que a imagem grava, com o filesystem somente leitura
+(common.pod.writableVolumes). Os logs já são symlinks para stdout/stderr.
+Um volume do usuário montado no mesmo caminho (extraVolumeMounts) substitui o
+emptyDir.
+*/}}
+{{- define "nginx.writableDirs" -}}
+- name: tmp
+  mountPath: /tmp
+{{- end }}
