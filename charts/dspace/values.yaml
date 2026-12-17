@@ -259,7 +259,7 @@ frontend:
     # A imagem oficial só funciona com o UID 1000 (usuário node): com UID
     # arbitrário (OpenShift), use uma imagem construída com o Dockerfile.dist
     # não-root do nds-cprm/dspace-angular.
-    repository: docker.io/dspace/dspace-angular
+    repository: docker.io/ndscprm/dspace-angular
     pullPolicy: IfNotPresent
     # Padrão: <appVersion>-dist (dspace-8.1-dist). Sempre entre aspas.
     tag: ""
