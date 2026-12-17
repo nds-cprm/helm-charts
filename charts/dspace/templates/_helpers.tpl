@@ -212,6 +212,11 @@ chaves desconhecidas e roda antes dos templates).
 {{- fail (printf "config.%s saiu na 1.0.0 (config.db -> database, config.solr -> solr.enabled/solr.url, config.jvm -> backend.jvmOptions, config.dir é fixo em /dspace). %s" $k $readme) }}
 {{- end }}
 {{- end }}
+{{- range $k := list "scheduledTasks" "forceMigrate" }}
+{{- if hasKey $.Values.config $k }}
+{{- fail (printf "config.%s saiu na 1.0.0 (config.scheduledTasks -> scheduledTasks.tasks, com dspaceCommand, schedule e extraEnv; config.forceMigrate não tinha efeito: a migração roda a cada início no init container database-migrate). %s" $k $readme) }}
+{{- end }}
+{{- end }}
 {{- if hasKey .Values.ingress "host" }}
 {{- fail (printf "ingress.host saiu na 1.0.0: os hosts vêm de config.ui.host e config.server.host, e o Ingress só é criado com ingress.enabled: true. %s" $readme) }}
 {{- end }}

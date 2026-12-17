@@ -1,0 +1,150 @@
+{{- /*
+Tarefas agendadas do DSpace: um CronJob por item de scheduledTasks.tasks, que
+roda "/dspace/bin/dspace <dspaceCommand>" com a imagem, a configuração, o
+Secret do banco, os volumes, os extras (extraEnv, extraEnvFrom, extraVolumes,
+extraVolumeMounts, extraHosts), o securityContext e o agendamento
+(nodeSelector, affinity, tolerations) do backend. Não herda
+extraInitContainers nem extraContainers (um sidecar impediria o Job de
+terminar).
+*/}}
+{{- $v := .Values.backend }}
+{{- $p := $v.persistence }}
+{{- $st := .Values.scheduledTasks | default dict }}
+{{- $defaults := $st.defaults | default dict }}
+{{- $image := include "dspace.image" (dict "context" $ "component" "backend" "values" $v "suffix" "-nonroot") }}
+{{- $envFrom := printf "- configMapRef:\n    name: %s-configs" (include "dspace.backendFullname" .) }}
+{{- $env := include "common.secrets.envVar" (dict "name" "db__P__password" "secretName" (include "dspace.databaseSecretName" .) "key" (include "dspace.databaseSecretKey" .)) }}
+{{- $mounts := list "- name: assetstore\n  mountPath: /dspace/assetstore" }}
+{{- if $p.config.enabled }}
+{{- $mounts = append $mounts "- name: config\n  mountPath: /dspace/config" }}
+{{- end }}
+{{- $seen := dict }}
+{{- range $i, $task := $st.tasks | default list }}
+{{- $name := required (printf "scheduledTasks.tasks[%d].name: informe o nome da tarefa" $i) $task.name | toString }}
+{{- if not (regexMatch "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$" $name) }}
+{{- fail (printf "scheduledTasks.tasks[%d].name %q: use só letras minúsculas, números e hífen (nome DNS)" $i $name) }}
+{{- end }}
+{{- if hasKey $seen $name }}
+{{- fail (printf "scheduledTasks.tasks: nome %q repetido" $name) }}
+{{- end }}
+{{- $_ := set $seen $name true }}
+{{- if ne (toString (dig "enabled" true $task)) "false" }}
+{{- /* a tarefa substitui os padrões chave a chave (merge trocaria false e 0) */}}
+{{- $t := deepCopy $defaults }}
+{{- range $k, $val := $task }}{{- $_ := set $t $k $val }}{{- end }}
+{{- $component := printf "task-%s" $name }}
+{{- $c := dict "context" $ "component" $component "values" $v }}
+{{- $fullname := include "common.names.fullname" $c }}
+{{- if gt (len $fullname) 52 }}
+{{- fail (printf "scheduledTasks.tasks[%d]: o nome do CronJob %q passa de 52 caracteres; encurte name (ou fullnameOverride)" $i $fullname) }}
+{{- end }}
+{{- $schedule := required (printf "scheduledTasks.tasks[%d].schedule: informe o agendamento (formato do cron, ex.: \"0 0 * * *\")" $i) $t.schedule }}
+{{- $cmd := required (printf "scheduledTasks.tasks[%d].dspaceCommand: informe o comando do DSpace (ex.: index-discovery)" $i) $t.dspaceCommand }}
+{{- $args := kindIs "slice" $cmd | ternary $cmd (splitList " " (toString $cmd) | compact) }}
+{{- $resources := $t.resources | default $v.resources }}
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: {{ $fullname }}
+  labels:
+    {{- include "common.labels.standard" $c | nindent 4 }}
+spec:
+  schedule: {{ $schedule | quote }}
+  {{- with $t.timeZone }}
+  timeZone: {{ . | quote }}
+  {{- end }}
+  concurrencyPolicy: {{ $t.concurrencyPolicy | default "Forbid" }}
+  {{- if not (kindIs "invalid" $t.startingDeadlineSeconds) }}
+  {{- if ne (toString $t.startingDeadlineSeconds) "" }}
+  startingDeadlineSeconds: {{ $t.startingDeadlineSeconds }}
+  {{- end }}
+  {{- end }}
+  successfulJobsHistoryLimit: {{ dig "successfulJobsHistoryLimit" 1 $t }}
+  failedJobsHistoryLimit: {{ dig "failedJobsHistoryLimit" 3 $t }}
+  suspend: {{ dig "suspend" false $t }}
+  jobTemplate:
+    metadata:
+      labels:
+        {{- include "common.labels.standard" $c | nindent 8 }}
+    spec:
+      backoffLimit: {{ dig "backoffLimit" 0 $t }}
+      {{- if not (kindIs "invalid" $t.activeDeadlineSeconds) }}
+      {{- if ne (toString $t.activeDeadlineSeconds) "" }}
+      activeDeadlineSeconds: {{ $t.activeDeadlineSeconds }}
+      {{- end }}
+      {{- end }}
+      {{- if not (kindIs "invalid" $t.ttlSecondsAfterFinished) }}
+      {{- if ne (toString $t.ttlSecondsAfterFinished) "" }}
+      ttlSecondsAfterFinished: {{ $t.ttlSecondsAfterFinished }}
+      {{- end }}
+      {{- end }}
+      template:
+        metadata:
+          {{- with $v.podAnnotations }}
+          annotations:
+            {{- include "common.tplvalues.render" (dict "value" . "context" $) | nindent 12 }}
+          {{- end }}
+          labels:
+            {{- include "common.labels.pod" $c | nindent 12 }}
+        spec:
+          restartPolicy: Never
+          {{- with (include "common.pod.imagePullSecrets" $c) }}
+          {{- . | nindent 10 }}
+          {{- end }}
+          serviceAccountName: {{ include "common.names.serviceAccountName" $ }}
+          {{ include "common.pod.automountServiceAccountToken" $c }}
+          securityContext:
+            {{- include "common.securityContext.pod" $c | nindent 12 }}
+          volumes:
+            {{- include "common.pvc.volume" (dict "context" $ "component" "backend" "values" $v "name" "assetstore" "nameSuffix" "assetstore" "persistence" $p.assetstore) | nindent 12 }}
+            {{- if $p.config.enabled }}
+            {{- include "common.pvc.volume" (dict "context" $ "component" "backend" "values" $v "name" "config" "nameSuffix" "config" "persistence" $p.config) | nindent 12 }}
+            {{- end }}
+            {{- with (include "common.pod.extraVolumes" $c) }}
+            {{- . | nindent 12 }}
+            {{- end }}
+          {{- with (include "common.pod.hostAliases" $c) }}
+          {{- . | nindent 10 }}
+          {{- end }}
+          containers:
+            # Os argumentos passam pelo entrypoint da imagem (umask).
+            - name: {{ $name }}
+              image: {{ $image | quote }}
+              imagePullPolicy: {{ $v.image.pullPolicy }}
+              securityContext:
+                {{- include "common.securityContext.container" $c | nindent 16 }}
+              args:
+                {{- toYaml (prepend $args "/dspace/bin/dspace") | nindent 16 }}
+              envFrom:
+                {{- $envFrom | nindent 16 }}
+                {{- with (include "common.container.extraEnvFrom" $c) }}
+                {{- . | nindent 16 }}
+                {{- end }}
+              env:
+                {{- $env | nindent 16 }}
+                {{- with $t.javaOpts }}
+                # Opções da JVM do comando (bin/dspace); vazio: o JAVA_OPTS da imagem
+                - name: JAVA_OPTS
+                  value: {{ . | quote }}
+                {{- end }}
+                {{- with (include "common.container.extraEnv" $c) }}
+                {{- . | nindent 16 }}
+                {{- end }}
+                {{- with (include "common.container.extraEnv" (dict "context" $ "values" (dict "extraEnv" ($t.extraEnv | default list)))) }}
+                {{- . | nindent 16 }}
+                {{- end }}
+              volumeMounts:
+                {{- join "\n" $mounts | nindent 16 }}
+                {{- with (include "common.container.extraVolumeMounts" $c) }}
+                {{- . | nindent 16 }}
+                {{- end }}
+              {{- with $resources }}
+              resources:
+                {{- toYaml . | nindent 16 }}
+              {{- end }}
+          {{- with (include "common.pod.scheduling" $c) }}
+          {{- . | nindent 10 }}
+          {{- end }}
+{{- end }}
+{{- end }}

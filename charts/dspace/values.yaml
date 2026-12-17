@@ -204,6 +204,55 @@ backend:
   tolerations: []
   affinity: {}
 
+# Tarefas agendadas do DSpace: um CronJob <fullname>-task-<name> por tarefa,
+# que roda /dspace/bin/dspace <dspaceCommand> com a imagem, a configuração, os
+# volumes, os extras (extraEnv, extraEnvFrom, extraVolumes, extraVolumeMounts,
+# extraHosts), o securityContext e o agendamento do backend.
+# O Job monta os mesmos PVCs do backend: com o assetstore em ReadWriteOnce, o
+# pod da tarefa só sobe no nó do backend (use ReadWriteMany, ou uma affinity).
+# Tarefas recomendadas: "Scheduled Tasks via Cron", na documentação do DSpace.
+scheduledTasks:
+  # Padrões de todas as tarefas; cada tarefa pode sobrescrever qualquer chave.
+  defaults:
+    # Fuso do schedule (ex.: America/Sao_Paulo). Vazio: o do
+    # kube-controller-manager (em geral UTC). Requer Kubernetes >= 1.27.
+    timeZone: ""
+    # Forbid: não inicia a tarefa se a execução anterior ainda não terminou.
+    concurrencyPolicy: Forbid
+    # Prazo para iniciar uma execução perdida (ex.: controlador fora do ar).
+    startingDeadlineSeconds: 600
+    successfulJobsHistoryLimit: 1
+    failedJobsHistoryLimit: 3
+    # Novas tentativas do Job em caso de falha (0: espera a próxima execução).
+    backoffLimit: 0
+    # Tempo máximo de uma execução, em segundos (vazio: sem limite).
+    activeDeadlineSeconds: ""
+    # Apaga o Job terminado depois de N segundos (vazio: só pelo histórico).
+    ttlSecondsAfterFinished: ""
+    suspend: false
+    # Opções da JVM do comando (JAVA_OPTS do bin/dspace). Vazio: o da imagem
+    # (-Xmx2000m). Ajuste junto com resources.
+    javaOpts: ""
+    # Vazio: backend.resources.
+    resources: {}
+    # Variáveis extras (lista no formato do Kubernetes), depois das do backend.
+    extraEnv: []
+  tasks: []
+  #   - name: index-discovery          # nome DNS; CronJob <fullname>-task-<name>
+  #     schedule: "0 0 * * *"
+  #     dspaceCommand: index-discovery # string (separada por espaços) ou lista
+  #   - name: filter-media
+  #     schedule: "0 3 * * *"
+  #     dspaceCommand: filter-media
+  #     javaOpts: "-Xmx3g -Dfile.encoding=UTF-8"
+  #     resources:
+  #       limits:
+  #         memory: 4Gi
+  #   - name: checker
+  #     schedule: "0 4 * * 0"
+  #     dspaceCommand: ["checker", "-d", "2h", "-p"]
+  #     enabled: false                 # não cria o CronJob
+
 frontend:
   replicaCount: 1
   image:

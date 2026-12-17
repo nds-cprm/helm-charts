@@ -250,6 +250,67 @@ Com UID arbitrário (OpenShift), os volumes precisam ser graváveis pelo grupo 0
 | `solr.enabled` | Cria o StatefulSet e o Service do Solr. A cada início, o container cria os cores que faltam (`authority`, `oai`, `search`, `statistics`, `qaevent`, `suggestion`) e atualiza a configuração deles a partir da imagem, com `umask 0007` (arquivos graváveis pelo grupo, para outro UID do grupo 0 continuar usando os cores). | `true` | `false` |
 | `solr.url` | URL de um Solr externo, com `/solr` no fim (aceita `tpl`). Obrigatória com `solr.enabled: false`. | `""` | `http://solr.busca.svc:8983/solr` |
 
+### Tarefas agendadas
+
+Cada item de `scheduledTasks.tasks` vira um CronJob `<fullname>-task-<name>` que roda `/dspace/bin/dspace <dspaceCommand>`. O Job herda do backend:
+
+* a imagem e o ConfigMap de configuração;
+* o Secret do banco;
+* os PVCs `assetstore` e `config`;
+* `extraEnv`, `extraEnvFrom`, `extraVolumes`, `extraVolumeMounts` e `extraHosts`;
+* o securityContext;
+* `nodeSelector`, `tolerations` e `affinity`.
+
+Ele não herda `extraInitContainers` nem `extraContainers`, porque um sidecar impediria o Job de terminar. Os pods das tarefas têm o label `app.kubernetes.io/component: task-<name>`, então não viram endpoints do Service do backend.
+
+| Parâmetro | Descrição | Padrão | Exemplo |
+| :-- | :-- | :-- | :-- |
+| `scheduledTasks.tasks[].name` | Nome DNS da tarefa. O nome do CronJob (`<fullname>-task-<name>`) pode ter até 52 caracteres. | — | `index-discovery` |
+| `scheduledTasks.tasks[].schedule` | Agendamento no formato do cron. | — | `"0 0 * * *"` |
+| `scheduledTasks.tasks[].dspaceCommand` | Argumentos de `bin/dspace`: uma string separada por espaços ou uma lista. | — | `checker -d 2h -p` |
+| `scheduledTasks.tasks[].enabled` | `false` não cria o CronJob. | `true` | `false` |
+| `scheduledTasks.defaults.timeZone` | Fuso do `schedule`. Vazio usa o fuso do kube-controller-manager (em geral, UTC). Requer Kubernetes >= 1.27. | `""` | `America/Sao_Paulo` |
+| `scheduledTasks.defaults.concurrencyPolicy` | `Forbid` não inicia uma execução enquanto a anterior não terminar. | `Forbid` | `Replace` |
+| `scheduledTasks.defaults.startingDeadlineSeconds` | Prazo para iniciar uma execução perdida. | `600` | `""` |
+| `scheduledTasks.defaults.successfulJobsHistoryLimit`, `.failedJobsHistoryLimit` | Quantos Jobs terminados ficam guardados. | `1`, `3` | `failedJobsHistoryLimit: 1` |
+| `scheduledTasks.defaults.backoffLimit` | Novas tentativas em caso de falha. | `0` | `2` |
+| `scheduledTasks.defaults.activeDeadlineSeconds` | Tempo máximo de uma execução, em segundos. | `""` | `7200` |
+| `scheduledTasks.defaults.ttlSecondsAfterFinished` | Apaga o Job terminado depois desse tempo. | `""` | `86400` |
+| `scheduledTasks.defaults.suspend` | Suspende as execuções. | `false` | `true` |
+| `scheduledTasks.defaults.javaOpts` | `JAVA_OPTS` do `bin/dspace`. Vazio usa o valor da imagem (`-Xmx2000m`). | `""` | `-Xmx1g -Dfile.encoding=UTF-8` |
+| `scheduledTasks.defaults.resources` | Resources do Job. Vazio usa `backend.resources`. Com só `limits`, os requests ficam iguais aos limites. | `{}` | `{requests: {memory: 512Mi}, limits: {memory: 2560Mi}}` |
+| `scheduledTasks.defaults.extraEnv` | Variáveis extras, depois das do backend. | `[]` | `[{name: UMASK, value: "0002"}]` |
+
+Cada tarefa pode sobrescrever qualquer chave de `defaults`, uma a uma:
+
+```yaml
+scheduledTasks:
+  defaults:
+    timeZone: America/Sao_Paulo
+    javaOpts: "-Xmx1g -Dfile.encoding=UTF-8"
+    resources:
+      requests: {memory: 512Mi}
+      limits: {memory: 1536Mi}
+  tasks:
+    - name: index-discovery
+      schedule: "0 0 * * *"
+      dspaceCommand: index-discovery
+    - name: filter-media
+      schedule: "0 3 * * *"
+      dspaceCommand: filter-media
+      javaOpts: "-Xmx3g -Dfile.encoding=UTF-8"
+      resources:
+        limits: {memory: 4Gi}
+    - name: checker
+      schedule: "0 4 * * 0"
+      dspaceCommand: ["checker", "-d", "2h", "-p"]
+```
+
+Para rodar uma tarefa fora do horário: `kubectl create job --from=cronjob/<fullname>-task-index-discovery index-discovery-manual`.
+
+* **Volumes compartilhados:** o Job monta os mesmos PVCs do backend. Com o assetstore em `ReadWriteOnce`, o pod da tarefa só sobe no nó do backend (use `ReadWriteMany` ou uma `affinity`).
+* **Arquivos servidos pelo backend:** uma tarefa que gera arquivos para o backend servir (por exemplo, `generate-sitemaps` em `/dspace/sitemaps`) precisa gravá-los num PVC `ReadWriteMany` montado nos dois pods por `backend.extraVolumes`/`extraVolumeMounts`. Num `emptyDir`, os arquivos se perdem com o pod do Job.
+
 ### Escala e disponibilidade
 
 | Parâmetro | Descrição | Padrão | Exemplo |
@@ -381,6 +442,7 @@ A 1.0.0 passou a usar a biblioteca `common` e tem mudanças incompatíveis. Faç
 * **Banco embutido removido:** o StatefulSet `<fullname>-db` saiu, e `config.db` virou `database` (`dbName` → `name`; a senha vai para um Secret, ver [Banco de dados](#banco-de-dados)). Para continuar com os dados do banco antigo, migre-os (`pg_dump`/`pg_restore`) para um PostgreSQL externo antes do upgrade. O PVC do banco antigo não é apagado.
 * **Values reorganizados:** `services.backend`, `services.frontend` e `services.solr` viraram `backend`, `frontend` e `solr`; `services.backend.pvc` virou `backend.persistence` (`className` → `storageClass`, `accessMode` → `accessModes` em lista); `services.solr.pvc` virou `solr.persistence`; `config.solr.external`/`server` viraram `solr.enabled`/`solr.url`; `config.jvm.CATALINA_OPTS` (que não tinha efeito: o DSpace 8 não usa Tomcat externo) virou `backend.jvmOptions`; `config.dir` saiu (`/dspace`, fixo). O chart recusa values com as chaves antigas.
 * **storageClass dos PVCs do backend:** o nome dos PVCs não mudou. Na 0.x, `className: ""` gerava `storageClassName: ""`; na 1.0.0, `storageClass: ""` usa a classe padrão do cluster. **Para um release existente, use `storageClass: "-"`** (ou a classe que o PVC já tem): o campo é imutável, e sem isso o `helm upgrade` falha.
+* **Tarefas agendadas:** `config.scheduledTasks`, que nenhum template da 0.x lia, virou `scheduledTasks.tasks` (mesmos `name`, `schedule`, `dspaceCommand` e `extraEnv`; o `JAVA_OPTS` vai em `javaOpts`). `config.forceMigrate` saiu: a migração já roda a cada início, no init container `database-migrate`. Ver [Tarefas agendadas](#tarefas-agendadas).
 * **Ingress opcional:** era sempre criado; agora só com `ingress.enabled: true`. `ingress.host` saiu (os hosts vêm de `config.ui.host` e `config.server.host`).
 * **Imagem do backend não-root:** a padrão passa a ser `ndscprm/dspace:dspace-8.1-nonroot`. Os volumes gravados pela imagem antiga (root) precisam ser ajustados uma vez, com um pod que monte os PVCs como root ou pelo nó: `chgrp -R 0 <volume> && chmod -R g=u <volume>`, no assetstore e na config. O mesmo vale para o PVC do Solr quando ele passa a rodar com outro UID (no OpenShift, o UID do namespace no lugar do 8983 da 0.x): os arquivos da 0.x foram gravados com `umask 022`, e o Solr não abre os cores (`write.lock`). Em volumes sem suporte a `fsGroup` (NFS, `hostPath`), o Kubernetes não ajusta essas permissões sozinho.
 * **Solr:** o selector do StatefulSet mudou (`app.kubernetes.io/component: search-engine` → `solr`) e é imutável. Antes do `helm upgrade`, apague o StatefulSet sem apagar o PVC: `kubectl delete statefulset <fullname>-solr --cascade=orphan` e depois `kubectl delete pod <fullname>-solr-0`. O PVC `data-<fullname>-solr-0` é reaproveitado pelo StatefulSet novo. Os cores `qaevent` e `suggestion`, que faltavam, são criados no primeiro início.

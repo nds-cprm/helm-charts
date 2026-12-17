@@ -936,6 +936,226 @@
         }
       }
     },
+    "scheduledTasks": {
+      "description": "Tarefas agendadas do DSpace (um CronJob por tarefa, com a imagem, a configuração e os volumes do backend).",
+      "type": "object",
+      "properties": {
+        "defaults": {
+          "type": "object",
+          "description": "Padrões de todas as tarefas.",
+          "properties": {
+            "timeZone": {
+              "type": "string",
+              "description": "Fuso do schedule (ex.: America/Sao_Paulo). Vazio: o do controlador."
+            },
+            "concurrencyPolicy": {
+              "enum": [
+                "Allow",
+                "Forbid",
+                "Replace"
+              ]
+            },
+            "startingDeadlineSeconds": {
+              "oneOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                {
+                  "type": "string",
+                  "maxLength": 0
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "successfulJobsHistoryLimit": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "failedJobsHistoryLimit": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "backoffLimit": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "activeDeadlineSeconds": {
+              "oneOf": [
+                {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                {
+                  "type": "string",
+                  "maxLength": 0
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "ttlSecondsAfterFinished": {
+              "oneOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                {
+                  "type": "string",
+                  "maxLength": 0
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "suspend": {
+              "type": "boolean"
+            },
+            "javaOpts": {
+              "type": "string",
+              "description": "JAVA_OPTS do bin/dspace. Vazio: o da imagem."
+            },
+            "resources": {
+              "type": "object",
+              "description": "Vazio: backend.resources."
+            },
+            "extraEnv": {
+              "description": "Lista de EnvVar do Kubernetes (nunca mapa).",
+              "$ref": "#/definitions/namedList"
+            }
+          }
+        },
+        "tasks": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "name",
+              "schedule",
+              "dspaceCommand"
+            ],
+            "properties": {
+              "name": {
+                "type": "string",
+                "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$",
+                "description": "Nome DNS; CronJob <fullname>-task-<name>."
+              },
+              "enabled": {
+                "type": "boolean"
+              },
+              "schedule": {
+                "type": "string",
+                "minLength": 1,
+                "description": "Agendamento no formato do cron (ex.: \"0 0 * * *\")."
+              },
+              "dspaceCommand": {
+                "description": "Argumentos de /dspace/bin/dspace: string separada por espaços ou lista.",
+                "oneOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                ]
+              },
+              "timeZone": {
+                "type": "string",
+                "description": "Fuso do schedule (ex.: America/Sao_Paulo). Vazio: o do controlador."
+              },
+              "concurrencyPolicy": {
+                "enum": [
+                  "Allow",
+                  "Forbid",
+                  "Replace"
+                ]
+              },
+              "startingDeadlineSeconds": {
+                "oneOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  {
+                    "type": "string",
+                    "maxLength": 0
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "successfulJobsHistoryLimit": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "failedJobsHistoryLimit": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "backoffLimit": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "activeDeadlineSeconds": {
+                "oneOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  {
+                    "type": "string",
+                    "maxLength": 0
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "ttlSecondsAfterFinished": {
+                "oneOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  {
+                    "type": "string",
+                    "maxLength": 0
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "suspend": {
+                "type": "boolean"
+              },
+              "javaOpts": {
+                "type": "string",
+                "description": "JAVA_OPTS do bin/dspace. Vazio: o da imagem."
+              },
+              "resources": {
+                "type": "object",
+                "description": "Vazio: backend.resources."
+              },
+              "extraEnv": {
+                "description": "Lista de EnvVar do Kubernetes (nunca mapa).",
+                "$ref": "#/definitions/namedList"
+              }
+            }
+          }
+        }
+      }
+    },
     "frontend": {
       "type": "object",
       "required": [

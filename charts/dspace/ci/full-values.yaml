@@ -144,6 +144,35 @@ backend:
       value: repository
       effect: NoSchedule
 
+scheduledTasks:
+  defaults:
+    timeZone: America/Sao_Paulo
+    javaOpts: "-Xmx512m -Dfile.encoding=UTF-8"
+    activeDeadlineSeconds: 7200
+    ttlSecondsAfterFinished: 86400
+    resources:
+      requests:
+        memory: 256Mi
+      limits:
+        memory: 768Mi
+    extraEnv:
+      - name: TASK_RELEASE
+        value: "{{ .Release.Name }}"
+  tasks:
+    - name: index-discovery
+      schedule: "0 0 * * *"
+      dspaceCommand: index-discovery
+    - name: checker
+      schedule: "0 4 * * 0"
+      dspaceCommand: ["checker", "-d", "2h", "-p"]
+      backoffLimit: 1
+      suspend: true
+      startingDeadlineSeconds: ""
+    - name: cleanup
+      schedule: "0 1 1 * *"
+      dspaceCommand: cleanup
+      enabled: false
+
 frontend:
   pm2Instances: "2"
   podLabels:
