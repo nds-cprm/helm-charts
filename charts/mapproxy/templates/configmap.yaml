@@ -1,10 +1,21 @@
-{{- if .Values.uwsgi.overwrite -}}
 apiVersion: v1
 kind: ConfigMap
 metadata:
-  name: {{ include "mapproxy.fullname" . }}-configmap
+  name: {{ include "mapproxy.configMapName" . }}
   labels:
-    {{- include "mapproxy.labels" . | nindent 4 }}
+    {{- include "common.labels.standard" . | nindent 4 }}
 data:
-  uwsgi.conf: {{ .Values.uwsgi.conf | toYaml | indent 2 }} 
-{{- end }}
+  {{- with .Values.config.mapproxy }}
+  mapproxy.yaml: |
+    {{- tpl . $ | trimSuffix "\n" | nindent 4 }}
+  {{- end }}
+  {{- with .Values.config.seed }}
+  seed.yaml: |
+    {{- tpl . $ | trimSuffix "\n" | nindent 4 }}
+  {{- end }}
+  guard.ini: |
+    {{- include "mapproxy.uwsgiGuard" . | nindent 4 }}
+  {{- with .Values.config.uwsgi }}
+  uwsgi.conf: |
+    {{- tpl . $ | trimSuffix "\n" | nindent 4 }}
+  {{- end }}

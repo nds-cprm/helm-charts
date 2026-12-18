@@ -1,0 +1,722 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "mapproxy",
+  "description": "Valida tipos e valores conhecidos. Chaves desconhecidas são aceitas (uso como subchart).",
+  "type": "object",
+  "required": [
+    "image",
+    "service"
+  ],
+  "definitions": {
+    "port": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 65535
+    },
+    "stringMap": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
+    "labelMap": {
+      "description": "Valores numéricos e booleanos são convertidos para string pelo chart.",
+      "type": "object",
+      "additionalProperties": {
+        "type": [
+          "string",
+          "number",
+          "boolean"
+        ]
+      }
+    },
+    "objectList": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "namedList": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "containerList": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "name",
+          "image"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "image": {
+            "type": "string",
+            "minLength": 1
+          },
+          "securityContext": {
+            "$ref": "#/definitions/containerSecurityContext"
+          }
+        }
+      }
+    },
+    "probe": {
+      "description": "Campos de uma probe do Kubernetes, mais enabled. Um handler substitui o padrão do chart.",
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "httpGet": {
+          "type": "object"
+        },
+        "tcpSocket": {
+          "type": "object"
+        },
+        "exec": {
+          "type": "object"
+        },
+        "grpc": {
+          "type": "object"
+        },
+        "initialDelaySeconds": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "periodSeconds": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "timeoutSeconds": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "successThreshold": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "failureThreshold": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "intOrPercent": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 0
+        },
+        {
+          "type": "string",
+          "pattern": "^([0-9]+%?)?$"
+        }
+      ]
+    },
+    "podSecurityContext": {
+      "description": "Compatível com a SCC restricted-v2 (OpenShift/OKD) e o Pod Security restricted: nada roda como root. No OpenShift, runAsUser, runAsGroup e fsGroup são removidos e a SCC atribui o UID.",
+      "type": "object",
+      "properties": {
+        "runAsNonRoot": {
+          "enum": [
+            true
+          ]
+        },
+        "runAsUser": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "runAsGroup": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "fsGroup": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "seccompProfile": {
+          "type": "object",
+          "properties": {
+            "type": {
+              "enum": [
+                "RuntimeDefault",
+                "Localhost"
+              ],
+              "description": "restricted-v2/PSS restricted não aceitam Unconfined."
+            }
+          }
+        }
+      }
+    },
+    "containerSecurityContext": {
+      "description": "Compatível com a SCC restricted-v2 (OpenShift/OKD) e o Pod Security restricted.",
+      "type": "object",
+      "properties": {
+        "privileged": {
+          "enum": [
+            false
+          ]
+        },
+        "allowPrivilegeEscalation": {
+          "enum": [
+            false
+          ]
+        },
+        "runAsNonRoot": {
+          "enum": [
+            true
+          ]
+        },
+        "runAsUser": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "runAsGroup": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "readOnlyRootFilesystem": {
+          "type": "boolean"
+        },
+        "capabilities": {
+          "type": "object",
+          "properties": {
+            "add": {
+              "type": "array",
+              "items": {
+                "enum": [
+                  "NET_BIND_SERVICE"
+                ]
+              },
+              "description": "Só NET_BIND_SERVICE é aceita pela restricted-v2."
+            },
+            "drop": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "seccompProfile": {
+          "type": "object",
+          "properties": {
+            "type": {
+              "enum": [
+                "RuntimeDefault",
+                "Localhost"
+              ],
+              "description": "restricted-v2/PSS restricted não aceitam Unconfined."
+            }
+          }
+        }
+      }
+    },
+    "quantity": {
+      "description": "Quantidade do Kubernetes, como 200Mi ou 5Gi.",
+      "type": "string",
+      "pattern": "^[0-9]+(\\.[0-9]+)?([EPTGMK]i?|[eE][0-9]+|m|k)?$"
+    }
+  },
+  "properties": {
+    "global": {
+      "type": "object",
+      "properties": {
+        "imageRegistry": {
+          "type": "string"
+        },
+        "imagePullSecrets": {
+          "type": "array",
+          "items": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "object",
+                "required": [
+                  "name"
+                ]
+              }
+            ]
+          }
+        },
+        "openshift": {
+          "type": "object",
+          "properties": {
+            "adaptSecurityContext": {
+              "enum": [
+                "auto",
+                "force",
+                "disabled"
+              ]
+            }
+          }
+        }
+      }
+    },
+    "replicaCount": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "image": {
+      "type": "object",
+      "required": [
+        "repository"
+      ],
+      "properties": {
+        "registry": {
+          "type": "string"
+        },
+        "repository": {
+          "type": "string",
+          "minLength": 1
+        },
+        "tag": {
+          "description": "Use aspas: sem elas, 1.30 vira o número 1.3.",
+          "type": "string"
+        },
+        "digest": {
+          "type": "string"
+        },
+        "pullPolicy": {
+          "enum": [
+            "Always",
+            "IfNotPresent",
+            "Never"
+          ]
+        }
+      }
+    },
+    "imagePullSecrets": {
+      "type": "array",
+      "items": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "object",
+            "required": [
+              "name"
+            ]
+          }
+        ]
+      }
+    },
+    "nameOverride": {
+      "type": "string"
+    },
+    "fullnameOverride": {
+      "type": "string"
+    },
+    "config": {
+      "type": "object",
+      "properties": {
+        "mapproxy": {
+          "type": "string",
+          "description": "Conteúdo do mapproxy.yaml (tpl)."
+        },
+        "seed": {
+          "type": "string",
+          "description": "Conteúdo do seed.yaml (tpl); exige config.mapproxy."
+        },
+        "existingConfigMap": {
+          "type": "string",
+          "description": "ConfigMap existente com o mapproxy.yaml (tpl)."
+        },
+        "uwsgi": {
+          "type": "string",
+          "description": "uwsgi.conf próprio (tpl); mantenha socket na porta 8000."
+        },
+        "uwsgiFrom": {
+          "type": "object",
+          "properties": {
+            "configMap": {
+              "type": "string"
+            },
+            "secret": {
+              "type": "string"
+            },
+            "key": {
+              "type": "string"
+            }
+          },
+          "description": "ConfigMap ou Secret existente com o uwsgi.conf."
+        }
+      }
+    },
+    "seed": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "schedule": {
+          "type": "string",
+          "minLength": 1
+        },
+        "timeZone": {
+          "type": "string"
+        },
+        "suspend": {
+          "type": "boolean"
+        },
+        "concurrency": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "args": {
+          "type": "array",
+          "items": {
+            "type": [
+              "string",
+              "number"
+            ]
+          }
+        },
+        "concurrencyPolicy": {
+          "enum": [
+            "Allow",
+            "Forbid",
+            "Replace"
+          ]
+        },
+        "startingDeadlineSeconds": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 1
+            },
+            {
+              "type": "null"
+            },
+            {
+              "const": ""
+            }
+          ]
+        },
+        "successfulJobsHistoryLimit": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "failedJobsHistoryLimit": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "backoffLimit": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "activeDeadlineSeconds": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 1
+            },
+            {
+              "type": "null"
+            },
+            {
+              "const": ""
+            }
+          ]
+        },
+        "resources": {
+          "type": [
+            "object",
+            "null"
+          ]
+        }
+      }
+    },
+    "serviceAccount": {
+      "type": "object",
+      "properties": {
+        "create": {
+          "type": "boolean"
+        },
+        "automount": {
+          "type": "boolean"
+        },
+        "annotations": {
+          "$ref": "#/definitions/stringMap"
+        },
+        "name": {
+          "type": "string"
+        }
+      }
+    },
+    "automountServiceAccountToken": {
+      "type": "boolean"
+    },
+    "podAnnotations": {
+      "$ref": "#/definitions/stringMap"
+    },
+    "podLabels": {
+      "$ref": "#/definitions/labelMap"
+    },
+    "podSecurityContext": {
+      "$ref": "#/definitions/podSecurityContext"
+    },
+    "securityContext": {
+      "$ref": "#/definitions/containerSecurityContext"
+    },
+    "extraHosts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "ip",
+          "hostnames"
+        ],
+        "properties": {
+          "ip": {
+            "type": "string"
+          },
+          "hostnames": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "extraEnv": {
+      "description": "Lista de EnvVar do Kubernetes (nunca mapa).",
+      "$ref": "#/definitions/namedList"
+    },
+    "extraEnvFrom": {
+      "$ref": "#/definitions/objectList"
+    },
+    "extraVolumes": {
+      "$ref": "#/definitions/namedList"
+    },
+    "extraVolumeMounts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "name",
+          "mountPath"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "mountPath": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "extraInitContainers": {
+      "$ref": "#/definitions/containerList"
+    },
+    "extraContainers": {
+      "$ref": "#/definitions/containerList"
+    },
+    "livenessProbe": {
+      "$ref": "#/definitions/probe"
+    },
+    "readinessProbe": {
+      "$ref": "#/definitions/probe"
+    },
+    "startupProbe": {
+      "$ref": "#/definitions/probe"
+    },
+    "service": {
+      "type": "object",
+      "required": [
+        "port"
+      ],
+      "properties": {
+        "type": {
+          "const": "ClusterIP",
+          "description": "Só ClusterIP: a porta uwsgi não sai do cluster."
+        },
+        "port": {
+          "$ref": "#/definitions/port"
+        },
+        "annotations": {
+          "$ref": "#/definitions/stringMap"
+        },
+        "clusterIP": {
+          "type": "string"
+        },
+        "sessionAffinity": {
+          "enum": [
+            "None",
+            "ClientIP"
+          ]
+        },
+        "sessionAffinityConfig": {
+          "type": "object"
+        },
+        "internalTrafficPolicy": {
+          "enum": [
+            "Cluster",
+            "Local"
+          ]
+        },
+        "ipFamilyPolicy": {
+          "enum": [
+            "SingleStack",
+            "PreferDualStack",
+            "RequireDualStack"
+          ]
+        },
+        "ipFamilies": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "IPv4",
+              "IPv6"
+            ]
+          }
+        }
+      }
+    },
+    "networkPolicy": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "from": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        }
+      }
+    },
+    "persistence": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "existingClaim": {
+          "type": "string"
+        },
+        "storageClass": {
+          "description": "\"\" usa a classe padrão do cluster; \"-\" gera storageClassName: \"\".",
+          "type": "string"
+        },
+        "accessModes": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "enum": [
+              "ReadWriteOnce",
+              "ReadOnlyMany",
+              "ReadWriteMany",
+              "ReadWriteOncePod"
+            ]
+          }
+        },
+        "size": {
+          "$ref": "#/definitions/quantity"
+        },
+        "volumeMode": {
+          "enum": [
+            "Filesystem",
+            "Block"
+          ]
+        },
+        "volumeName": {
+          "type": "string"
+        },
+        "selector": {
+          "type": "object"
+        },
+        "annotations": {
+          "$ref": "#/definitions/stringMap"
+        },
+        "labels": {
+          "$ref": "#/definitions/labelMap"
+        },
+        "keep": {
+          "type": "boolean"
+        },
+        "emptyDir": {
+          "type": "object"
+        }
+      }
+    },
+    "resources": {
+      "type": "object"
+    },
+    "autoscaling": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "minReplicas": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "maxReplicas": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "targetCPUUtilizationPercentage": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "targetMemoryUtilizationPercentage": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "pdb": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "minAvailable": {
+          "$ref": "#/definitions/intOrPercent"
+        },
+        "maxUnavailable": {
+          "$ref": "#/definitions/intOrPercent"
+        },
+        "unhealthyPodEvictionPolicy": {
+          "enum": [
+            "IfHealthyBudget",
+            "AlwaysAllow"
+          ]
+        }
+      }
+    },
+    "nodeSelector": {
+      "$ref": "#/definitions/stringMap"
+    },
+    "tolerations": {
+      "$ref": "#/definitions/objectList"
+    },
+    "affinity": {
+      "type": "object"
+    }
+  }
+}

@@ -1,18 +1,121 @@
 # Default values for mapproxy.
 # This is a YAML-formatted file.
 # Declare variables to be passed into your templates.
+#
+# A imagem ndscprm/mapproxy serve o MapProxy pelo uWSGI e fala só o protocolo
+# uwsgi (não HTTP) na porta 8000. O Service é sempre ClusterIP e não é exposto
+# para fora do cluster: um proxy reverso com suporte a uwsgi (nginx etc.) fica
+# na frente e é ele que recebe o Ingress ou a Route. Ver "Proxy reverso" no
+# README.
 
+# Número de réplicas (ignorado com autoscaling.enabled). Com várias réplicas,
+# use um PVC ReadWriteMany para o cache (persistence).
 replicaCount: 1
+
+global:
+  # Registry que substitui o de todas as imagens do chart (mirror, proxy cache,
+  # registry interno do OpenShift). Ex.: harbor.example.org/dockerhub
+  # docker.io/ndscprm/mapproxy -> <imageRegistry>/ndscprm/mapproxy
+  # Não altera extraContainers.
+  imageRegistry: ""
+  # Segredos de pull usados por todos os pods do chart (inclusive o helm test e
+  # o seed), somados a imagePullSecrets. Use junto com imageRegistry para mirror
+  # privado.
+  imagePullSecrets: []
+  # - mirror-cred
+  openshift:
+    # Adapta o securityContext ao OpenShift/OKD, removendo runAsUser, runAsGroup,
+    # fsGroup e seLinuxOptions (a SCC restricted-v2 atribui esses valores).
+    #   auto: detecta pela API security.openshift.io/v1 (padrão)
+    #   force: sempre adapta (útil com "helm template" fora do cluster)
+    #   disabled: nunca adapta
+    adaptSecurityContext: auto
 
 image:
   repository: docker.io/ndscprm/mapproxy
   pullPolicy: IfNotPresent
-  # Overrides the image tag whose default is the chart appVersion.
+  # Padrão: appVersion do chart. Sempre entre aspas. A tag da versão é
+  # reconstruída toda semana (atualizações da base); para fixar um build, use a
+  # datada (ex.: "8.1.1-20261218").
   tag: ""
 
 imagePullSecrets: []
 nameOverride: ""
 fullnameOverride: ""
+
+# Configuração do MapProxy, montada somente leitura no HOME do container
+# (/var/lib/mapproxy/config), onde o MapProxy lê o mapproxy.yaml.
+# Sem config.mapproxy e sem config.existingConfigMap, a imagem gera a
+# configuração de exemplo num emptyDir: serve só para testes.
+# Mudanças nos values fazem rollout dos pods.
+config:
+  # Conteúdo do mapproxy.yaml (string; passa por tpl). O cache de tiles fica em
+  # /var/lib/mapproxy/cache (volume do chart, variável MAPPROXY_CACHE_DIR):
+  # aponte globals.cache.base_dir para ele, senão o MapProxy tenta gravar ao
+  # lado do mapproxy.yaml, que é somente leitura.
+  mapproxy: ""
+  # mapproxy: |
+  #   globals:
+  #     cache:
+  #       base_dir: ${MAPPROXY_CACHE_DIR}
+  #   services:
+  #     wms:
+  #     wmts:
+  #   layers: [...]
+  # Conteúdo do seed.yaml (string; passa por tpl), usado pelo seed agendado.
+  # Exige config.mapproxy.
+  seed: ""
+  # ConfigMap já existente com o mapproxy.yaml (e o seed.yaml, se houver seed),
+  # montado inteiro no HOME (aceita tpl). Não combina com config.mapproxy nem
+  # config.seed. Mudanças nele não reiniciam os pods: use
+  # "kubectl rollout restart".
+  existingConfigMap: ""
+  # uwsgi.conf próprio (string; passa por tpl), montado em
+  # /var/lib/uwsgi/uwsgi.conf no lugar do da imagem. O da imagem é dimensionado
+  # para 2 CPUs e 4 GB (16 workers no máximo). Mantenha "socket = 0.0.0.0:8000"
+  # (o Service e o healthcheck usam essa porta; o render falha sem ela).
+  # Mudanças fazem rollout dos pods. O chart sempre carrega, depois dele, um
+  # segundo arquivo que recusa as variáveis "mágicas" do uWSGI (ver "Acesso à
+  # porta uwsgi" no README).
+  uwsgi: ""
+  # uwsgi.conf próprio num ConfigMap ou Secret já existente (nomes aceitam tpl;
+  # informe só um, e não junto com config.uwsgi). Mesmas regras de config.uwsgi,
+  # mas sem a conferência da porta e sem rollout automático: use
+  # "kubectl rollout restart".
+  uwsgiFrom:
+    configMap: ""
+    secret: ""
+    # Chave com o uwsgi.conf (padrão: uwsgi.conf).
+    key: ""
+
+# Seed (e cleanup) do cache por CronJob, com mapproxy-seed
+# -f mapproxy.yaml -s seed.yaml -c <concurrency> <args>. Exige
+# persistence.enabled e o seed.yaml (config.seed ou config.existingConfigMap).
+# O Job usa a imagem, a configuração, o PVC, os extras (sem init containers e
+# sidecars), o securityContext e o agendamento do Deployment.
+seed:
+  enabled: false
+  schedule: "@monthly"
+  # Fuso do schedule (ex.: America/Sao_Paulo). Vazio: fuso do kube-controller-manager.
+  timeZone: ""
+  suspend: false
+  # Processos simultâneos do mapproxy-seed (-c). Mantenha baixo ao semear a
+  # partir de servidores de terceiros.
+  concurrency: 1
+  # Argumentos extras (aceitam tpl). Sem --seed/--cleanup, roda todas as
+  # tarefas do seed.yaml.
+  args: []
+  # - --seed
+  # - litoestratigrafia_brasil
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 300
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  backoffLimit: 1
+  # Tempo máximo de cada execução, em segundos (vazio: sem limite).
+  activeDeadlineSeconds: ""
+  # Recursos do Job. Vazio: os do Deployment (resources).
+  resources: {}
 
 serviceAccount:
   # Specifies whether a service account should be created
@@ -23,122 +126,180 @@ serviceAccount:
   # If not set and create is true, a name is generated using the fullname template
   name: ""
 
+# Monta o token da ServiceAccount no pod. O MapProxy não chama a API do
+# Kubernetes, então o padrão é false (menos superfície de ataque).
+automountServiceAccountToken: false
+
 podAnnotations: {}
 
-podSecurityContext: {}
-  # fsGroup: 2000
+# Labels extras dos pods (aceitam tpl). Os pods já recebem
+# app.kubernetes.io/name, instance, version e managed-by; chaves iguais a
+# essas são ignoradas.
+podLabels: {}
+#   example.org/team: geo
 
+# securityContext do pod. Combinado com os defaults da biblioteca common:
+#   runAsNonRoot: true
+#   seccompProfile: {type: RuntimeDefault}
+#   fsGroupChangePolicy: OnRootMismatch
+# Cada chave informada aqui substitui a do default. Não fixe runAsUser/fsGroup:
+# no OpenShift/OKD eles são removidos (ver global.openshift). A imagem roda
+# como 1000:0 e funciona com UID arbitrário e grupo 0. Num PVC que o grupo 0
+# não grava (Kubernetes puro), use fsGroup: 0.
+podSecurityContext: {}
+  # fsGroup: 0
+
+# securityContext do container (vale também para o seed e o pod do helm test).
+# Defaults da biblioteca common:
+#   allowPrivilegeEscalation: false
+#   capabilities: {drop: [ALL]}
+#   readOnlyRootFilesystem: true
+# O filesystem da imagem é somente leitura: o chart monta um emptyDir em /tmp.
+# Ver "Filesystem somente leitura" no README.
 securityContext: {}
-  # capabilities:
-  #   drop:
-  #   - ALL
-  # readOnlyRootFilesystem: true
-  # runAsNonRoot: true
-  # runAsUser: 1000
+
+# extra hosts for container's /etc/hosts
+extraHosts: []
+  # - ip: 10.0.0.10
+  #   hostnames:
+  #     - wms.example.org
+
+# Variáveis de ambiente extras (container e seed), no formato do Kubernetes
+# (aceita valueFrom de ConfigMap/Secret). Os valores passam por "tpl". O
+# mapproxy.yaml lê variáveis de ambiente (${NOME}): é por aqui que entram URLs
+# e credenciais das fontes.
+extraEnv: []
+# - name: UPSTREAM_WMS_URL
+#   value: https://geoservicos.sgb.gov.br/geoserver/ows?
+
+# Carrega todas as chaves de ConfigMaps/Secrets como variáveis de ambiente.
+extraEnvFrom: []
+# - secretRef:
+#     name: mapproxy-sources
+
+# Volumes extras do pod (e do seed). Os valores passam por "tpl".
+# Mudanças em ConfigMaps/Secrets externos não reiniciam os pods: use
+# "kubectl rollout restart" ou altere uma anotação em podAnnotations.
+# Um volume montado em /tmp substitui o emptyDir do chart.
+extraVolumes: []
+# - name: coverages
+#   configMap:
+#     name: mapproxy-coverages
+
+# Pontos de montagem extras no container, para os volumes de extraVolumes.
+extraVolumeMounts: []
+# - name: coverages
+#   mountPath: /var/lib/mapproxy/coverages
+#   readOnly: true
+
+# Init containers extras (rodam antes do mapproxy, em ordem). Cada item recebe
+# os defaults de securityContext do container (allowPrivilegeEscalation: false,
+# capabilities.drop [ALL], readOnlyRootFilesystem: true), combinados com o
+# securityContext do item.
+# Com restartPolicy: Always o item vira sidecar nativo (Kubernetes >= 1.29).
+# Imagens com USER root (ex.: busybox) precisam de runAsUser no item em
+# Kubernetes puro; no OpenShift ele é removido e a SCC atribui o UID.
+extraInitContainers: []
+# - name: wait-origin
+#   image: docker.io/library/busybox:1.38
+#   command: ["sh", "-c", "until nc -z wms.example.org 443; do sleep 2; done"]
+#   securityContext:
+#     runAsUser: 65534
+
+# Containers extras no pod (sidecars clássicos, sobem junto com o mapproxy).
+# Mesmas regras de securityContext dos init containers.
+extraContainers: []
+
+# Probes do container. Padrão nas três: exec "healthcheck" (script da imagem:
+# ping no protocolo uwsgi à porta local, respondido por um worker).
+#   startupProbe:   periodSeconds 5, failureThreshold 12 (até 1 min)
+#   livenessProbe:  periodSeconds 30, timeoutSeconds 5
+#   readinessProbe: periodSeconds 10, timeoutSeconds 5
+# Os campos informados substituem os do padrão, chave a chave. Outro handler
+# substitui o padrão inteiro. enabled: false desliga a probe.
+livenessProbe: {}
+readinessProbe: {}
+startupProbe: {}
 
 service:
+  # Só ClusterIP: a porta uwsgi não pode sair do cluster (o render falha com
+  # outro tipo).
   type: ClusterIP
+  # Porta uwsgi exposta pelo Service; o tráfego vai para a porta "uwsgi" do
+  # container (8000, fixa na imagem).
   port: 8000
-
-ingress:
-  enabled: false
-  className: ""
   annotations: {}
-    # kubernetes.io/ingress.class: nginx
-    # kubernetes.io/tls-acme: "true"
-  hosts:
-    - host: mapproxy.apps-crc.testing
-      paths:
-        - path: /
-          pathType: ImplementationSpecific
-  tls: []
-  #  - secretName: chart-example-tls
-  #    hosts:
-  #      - chart-example.local
+  # Opções:
+  # sessionAffinity: ClientIP
+  # internalTrafficPolicy: Cluster
+  # clusterIP: ""
+  # ipFamilyPolicy: SingleStack
+  # ipFamilies: [IPv4]
 
-resources: 
-  # We usually recommend not to specify default resources and to leave this as a conscious
-  # choice for the user. This also increases chances charts run on environments with little
-  # resources, such as Minikube. If you do want to specify resources, uncomment the following
-  # lines, adjust them as necessary, and remove the curly braces after 'resources:'.
+# NetworkPolicy da porta uwsgi. No protocolo uwsgi, quem abre a porta define as
+# variáveis do pedido, inclusive as do próprio uWSGI: só o proxy reverso deve
+# chegar nela. Com enabled: true, só os pods de "from" (e o do helm test)
+# entram. A política depende de um CNI que aplique NetworkPolicy (o OpenShift
+# aplica).
+networkPolicy:
+  enabled: false
+  # Lista de NetworkPolicyPeer (aceita tpl).
+  from: []
+  # - podSelector:
+  #     matchLabels:
+  #       app.kubernetes.io/instance: "{{ .Release.Name }}-proxy"
+  # - namespaceSelector:
+  #     matchLabels:
+  #       kubernetes.io/metadata.name: proxy
+
+# Cache de tiles, montado em /var/lib/mapproxy/cache (MAPPROXY_CACHE_DIR).
+# Sem enabled, um emptyDir (perdido ao recriar o pod, um por réplica).
+# storageClass: "" usa a classe padrão do cluster; "-" gera storageClassName: ""
+# (só liga a PVs pré-criados). O PVC se chama <fullname>. ReadWriteMany
+# permite várias réplicas e o seed em outro nó.
+persistence:
+  enabled: false
+  existingClaim: ""
+  storageClass: ""
+  accessModes:
+    - ReadWriteMany
+  size: 10Gi
+  volumeName: ""
+  annotations: {}
+  labels: {}
+  # Mantém o PVC no "helm uninstall" (e ao trocar para existingClaim).
+  keep: true
+  # Opções do emptyDir usado sem enabled (ex.: sizeLimit: 2Gi).
+  emptyDir: {}
+
+# O uwsgi.conf da imagem é dimensionado para 2 CPUs e 4 GB de memória (16
+# workers de até 256 MB). Com limite menor, ajuste config.uwsgi.
+resources: {}
   # limits:
-  #   cpu: '1'
-  #   memory: 2Gi
+  #   memory: 4Gi
   # requests:
-  #   cpu: 100m
-  #   memory: 128Mi
+  #   cpu: 250m
+  #   memory: 512Mi
 
 autoscaling:
   enabled: false
   minReplicas: 1
   maxReplicas: 5
   targetCPUUtilizationPercentage: 80
-  targetMemoryUtilizationPercentage: 80
+  # targetMemoryUtilizationPercentage: 80
+
+# PodDisruptionBudget: limita quantos pods podem ser removidos ao mesmo tempo
+# em operações voluntárias (drain de nós, upgrade do cluster).
+# Informe só um de minAvailable ou maxUnavailable (número ou porcentagem).
+# Sem nenhum dos dois: maxUnavailable: 1.
+pdb:
+  enabled: false
+  minAvailable: ""
+  maxUnavailable: ""
+  # unhealthyPodEvictionPolicy: AlwaysAllow
 
 nodeSelector: {}
 
 tolerations: []
 
 affinity: {}
-
-pvc:
-  enabled: false
-  storage: 
-    className: ""
-    size: 100Mi
-
-# Mapproxy-Specific
-configDir: /var/lib/mapproxy/config
-seed:
-  enabled: false
-  schedule: "@monthly"
-  jobs: 1
-uwsgi:
-  overwrite: false
-  conf: |-
-    [uwsgi]
-    # uwsgi.conf as configMap
-    # https://www.bloomberg.com/company/stories/configuring-uwsgi-production-deployment/
-    strict = true
-    master = true
-    enable-threads = true
-    chdir = /var/lib/mapproxy
-    wsgi-file = /var/lib/mapproxy/app.py
-    pidfile=/tmp/mapproxy.pid
-    socket = 0.0.0.0:8000
-    chmod-socket = 777
-
-    vacuum = true 
-    single-interpreter = true
-    die-on-term = true
-    need-app = true
-
-    disable-logging = true
-    log-4xx = true
-    log-5xx = true
-
-    harakiri = 60                        ; forcefully kill workers after 60 seconds
-    # py-callos-afterfork = true           ; allow workers to trap signals
-
-    auto-procname = true
-    procname-prefix = "mapproxy "
-
-    max-requests = 1000                  ; Restart workers after this many requests
-    max-worker-lifetime = 3600           ; Restart workers after this many seconds
-    reload-on-rss = 2048                 ; Restart workers after this much resident memory
-    worker-reload-mercy = 60 
-
-    cheaper-algo = busyness              
-    processes = 500                      ; Maximum number of workers allowed
-    cheaper = 8                          ; Minimum number of workers allowed
-    cheaper-initial = 16                 ; Workers created at startup
-    cheaper-overload = 1                 ; Length of a cycle in seconds
-    cheaper-step = 16                    ; How many workers to spawn at a time
-
-    cheaper-busyness-multiplier = 30     ; How many cycles to wait before killing workers
-    cheaper-busyness-min = 20            ; Below this threshold, kill workers (if stable for multiplier cycles)
-    cheaper-busyness-max = 70            ; Above this threshold, spawn new workers
-    cheaper-busyness-backlog-alert = 16  ; Spawn emergency workers if more than this many requests are waiting in the queue
-    cheaper-busyness-backlog-step = 2    ; How many emergegency workers to create if there are too many requests in the queue
-
-

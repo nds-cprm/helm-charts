@@ -1,0 +1,114 @@
+{{- /* Seed (e cleanup) do cache por mapproxy-seed, no mesmo PVC do Deployment.
+       O pod do Job não leva app.kubernetes.io/name: assim fica fora do
+       selector do Service, do PDB e da NetworkPolicy. */}}
+{{- if .Values.seed.enabled }}
+{{- $rw := dict "context" $ "dirs" (include "mapproxy.writableDirs" .) }}
+{{- $configDir := include "mapproxy.configDir" . }}
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: {{ include "common.names.fullname" . }}-seed
+  labels:
+    {{- include "common.labels.standard" . | nindent 4 }}
+    app.kubernetes.io/component: seed
+spec:
+  schedule: {{ .Values.seed.schedule | quote }}
+  {{- with .Values.seed.timeZone }}
+  timeZone: {{ . | quote }}
+  {{- end }}
+  suspend: {{ .Values.seed.suspend }}
+  concurrencyPolicy: {{ .Values.seed.concurrencyPolicy }}
+  {{- with .Values.seed.startingDeadlineSeconds }}
+  startingDeadlineSeconds: {{ int . }}
+  {{- end }}
+  successfulJobsHistoryLimit: {{ int .Values.seed.successfulJobsHistoryLimit }}
+  failedJobsHistoryLimit: {{ int .Values.seed.failedJobsHistoryLimit }}
+  jobTemplate:
+    metadata:
+      labels:
+        app.kubernetes.io/instance: {{ .Release.Name }}
+        app.kubernetes.io/component: seed
+    spec:
+      backoffLimit: {{ int .Values.seed.backoffLimit }}
+      {{- with .Values.seed.activeDeadlineSeconds }}
+      activeDeadlineSeconds: {{ int . }}
+      {{- end }}
+      template:
+        metadata:
+          annotations:
+            {{- include "common.annotations.checksum" (dict "context" $ "files" (list "configmap.yaml")) | nindent 12 }}
+            {{- with .Values.podAnnotations }}
+            {{- include "common.tplvalues.render" (dict "value" . "context" $) | nindent 12 }}
+            {{- end }}
+          labels:
+            app.kubernetes.io/instance: {{ .Release.Name }}
+            app.kubernetes.io/component: seed
+            {{- with (include "common.labels.version" .) }}
+            app.kubernetes.io/version: {{ . | quote }}
+            {{- end }}
+            app.kubernetes.io/managed-by: {{ .Release.Service }}
+        spec:
+          restartPolicy: Never
+          {{- with (include "common.pod.imagePullSecrets" .) }}
+          {{- . | nindent 10 }}
+          {{- end }}
+          serviceAccountName: {{ include "common.names.serviceAccountName" . }}
+          {{ include "common.pod.automountServiceAccountToken" . }}
+          securityContext:
+            {{- include "common.securityContext.pod" . | nindent 12 }}
+          volumes:
+            {{- with (include "mapproxy.configVolume" .) }}
+            {{- . | nindent 12 }}
+            {{- end }}
+            {{- include "common.pvc.volume" (dict "context" $ "name" "cache") | nindent 12 }}
+            {{- with (include "common.pod.writableVolumes" $rw) }}
+            {{- . | nindent 12 }}
+            {{- end }}
+            {{- with (include "common.pod.extraVolumes" .) }}
+            {{- . | nindent 12 }}
+            {{- end }}
+          {{- with (include "common.pod.hostAliases" .) }}
+          {{- . | nindent 10 }}
+          {{- end }}
+          containers:
+            - name: seed
+              securityContext:
+                {{- include "common.securityContext.container" . | nindent 16 }}
+              image: {{ include "common.images.image" . | quote }}
+              imagePullPolicy: {{ .Values.image.pullPolicy }}
+              # args: passa pelo entrypoint da imagem (nss_wrapper, umask 002)
+              args:
+                - mapproxy-seed
+                - -f
+                - {{ $configDir }}/mapproxy.yaml
+                - -s
+                - {{ $configDir }}/seed.yaml
+                - -c
+                - {{ .Values.seed.concurrency | quote }}
+                {{- range .Values.seed.args }}
+                - {{ tpl (toString .) $ | quote }}
+                {{- end }}
+              env:
+                {{- include "mapproxy.env" . | nindent 16 }}
+              {{- with (include "common.container.extraEnvFrom" .) }}
+              envFrom:
+                {{- . | nindent 16 }}
+              {{- end }}
+              volumeMounts:
+                {{- with (include "mapproxy.configVolumeMounts" .) }}
+                {{- . | nindent 16 }}
+                {{- end }}
+                - name: cache
+                  mountPath: {{ include "mapproxy.cacheDir" . }}
+                {{- with (include "common.container.writableVolumeMounts" $rw) }}
+                {{- . | nindent 16 }}
+                {{- end }}
+                {{- with (include "common.container.extraVolumeMounts" .) }}
+                {{- . | nindent 16 }}
+                {{- end }}
+              resources:
+                {{- toYaml (.Values.seed.resources | default .Values.resources) | nindent 16 }}
+          {{- with (include "common.pod.scheduling" .) }}
+          {{- . | nindent 10 }}
+          {{- end }}
+{{- end }}

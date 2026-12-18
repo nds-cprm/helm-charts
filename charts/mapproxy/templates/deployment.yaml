@@ -1,85 +1,96 @@
+{{- include "mapproxy.validate" . }}
+{{- /* Filesystem da imagem somente leitura (padrão da common): ver mapproxy.writableDirs */}}
+{{- $rw := dict "context" $ "dirs" (include "mapproxy.writableDirs" .) }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: {{ include "mapproxy.fullname" . }}
+  name: {{ include "common.names.fullname" . }}
   labels:
-    {{- include "mapproxy.labels" . | nindent 4 }}
+    {{- include "common.labels.standard" . | nindent 4 }}
 spec:
   {{- if not .Values.autoscaling.enabled }}
-  replicas: {{ .Values.replicaCount }}
+  replicas: {{ int .Values.replicaCount }}
   {{- end }}
   selector:
     matchLabels:
-      {{- include "mapproxy.selectorLabels" . | nindent 6 }}
+      {{- include "common.labels.matchLabels" . | nindent 6 }}
   template:
     metadata:
-      {{- with .Values.podAnnotations }}
       annotations:
-        {{- toYaml . | nindent 8 }}
-      {{- end }}
+        {{- /* o mapproxy.yaml e o uwsgi.conf são lidos só quando o uWSGI inicia */}}
+        {{- include "common.annotations.checksum" (dict "context" $ "files" (list "configmap.yaml")) | nindent 8 }}
+        {{- with .Values.podAnnotations }}
+        {{- include "common.tplvalues.render" (dict "value" . "context" $) | nindent 8 }}
+        {{- end }}
       labels:
-        {{- include "mapproxy.selectorLabels" . | nindent 8 }}
+        {{- include "common.labels.pod" . | nindent 8 }}
     spec:
-      {{- with .Values.imagePullSecrets }}
-      imagePullSecrets:
-        {{- toYaml . | nindent 8 }}
+      {{- with (include "common.pod.imagePullSecrets" .) }}
+      {{- . | nindent 6 }}
       {{- end }}
-      serviceAccountName: {{ include "mapproxy.serviceAccountName" . }}
+      serviceAccountName: {{ include "common.names.serviceAccountName" . }}
+      {{ include "common.pod.automountServiceAccountToken" . }}
       securityContext:
-        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+        {{- include "common.securityContext.pod" . | nindent 8 }}
       volumes:
-        {{- if .Values.pvc.enabled }}
-        - name: mapproxy-data
-          persistentVolumeClaim:
-            claimName: {{ include "mapproxy.fullname" . }}-pvc
+        {{- with (include "mapproxy.configVolume" .) }}
+        {{- . | nindent 8 }}
         {{- end }}
-        {{- if .Values.uwsgi.overwrite }}
-        - name: mapproxy-uwsgi-conf
-          configMap:
-            name: {{ include "mapproxy.fullname" . }}-configmap
+        {{- include "mapproxy.uwsgiVolumes" . | nindent 8 }}
+        {{- include "common.pvc.volume" (dict "context" $ "name" "cache") | nindent 8 }}
+        {{- with (include "common.pod.writableVolumes" $rw) }}
+        {{- . | nindent 8 }}
         {{- end }}
+        {{- with (include "common.pod.extraVolumes" .) }}
+        {{- . | nindent 8 }}
+        {{- end }}
+      {{- with (include "common.pod.hostAliases" .) }}
+      {{- . | nindent 6 }}
+      {{- end }}
+      {{- with (include "common.pod.extraInitContainers" .) }}
+      initContainers:
+        {{- . | nindent 8 }}
+      {{- end }}
       containers:
-        - name: {{ .Chart.Name }}-app
+        - name: {{ .Chart.Name }}
           securityContext:
-            {{- toYaml .Values.securityContext | nindent 12 }}
-          image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
+            {{- include "common.securityContext.container" . | nindent 12 }}
+          image: {{ include "common.images.image" . | quote }}
           imagePullPolicy: {{ .Values.image.pullPolicy }}
+          # args: passa pelo entrypoint da imagem (nss_wrapper, umask 002)
+          args:
+            {{- include "mapproxy.uwsgiArgs" . | nindent 12 }}
           env:
-            - name: MAPPROXY_CONFIG_DIR
-              value: {{ .Values.configDir }}
-          volumeMounts:
-            {{- if .Values.pvc.enabled }}
-            - name: mapproxy-data
-              mountPath: {{ .Values.configDir }}
-            {{- end }}
-            {{- if .Values.uwsgi.overwrite }}
-            - name: mapproxy-uwsgi-conf
-              mountPath: /var/lib/uwsgi
-            {{- end }}
+            {{- include "mapproxy.env" . | nindent 12 }}
+          {{- with (include "common.container.extraEnvFrom" .) }}
+          envFrom:
+            {{- . | nindent 12 }}
+          {{- end }}
           ports:
-            - name: http
-              containerPort: {{ .Values.service.port }}
+            - name: uwsgi
+              containerPort: {{ include "mapproxy.port" . }}
               protocol: TCP
-          livenessProbe:
-            exec:
-              command:
-                - /usr/bin/pidof
-                - "-xsq"
-                - start.sh
-          readinessProbe:
-            tcpSocket:
-              port: http
+          volumeMounts:
+            {{- with (include "mapproxy.configVolumeMounts" .) }}
+            {{- . | nindent 12 }}
+            {{- end }}
+            {{- include "mapproxy.uwsgiVolumeMounts" . | nindent 12 }}
+            - name: cache
+              mountPath: {{ include "mapproxy.cacheDir" . }}
+            {{- with (include "common.container.writableVolumeMounts" $rw) }}
+            {{- . | nindent 12 }}
+            {{- end }}
+            {{- with (include "common.container.extraVolumeMounts" .) }}
+            {{- . | nindent 12 }}
+            {{- end }}
+          {{- with (include "common.container.probes" (dict "context" $ "defaults" (include "mapproxy.probes.defaults" .))) }}
+          {{- . | nindent 10 }}
+          {{- end }}
           resources:
             {{- toYaml .Values.resources | nindent 12 }}
-      {{- with .Values.nodeSelector }}
-      nodeSelector:
-        {{- toYaml . | nindent 8 }}
-      {{- end }}
-      {{- with .Values.affinity }}
-      affinity:
-        {{- toYaml . | nindent 8 }}
-      {{- end }}
-      {{- with .Values.tolerations }}
-      tolerations:
-        {{- toYaml . | nindent 8 }}
+        {{- with (include "common.pod.extraContainers" .) }}
+        {{- . | nindent 8 }}
+        {{- end }}
+      {{- with (include "common.pod.scheduling" .) }}
+      {{- . | nindent 6 }}
       {{- end }}

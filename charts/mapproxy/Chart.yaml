@@ -1,9 +1,11 @@
 apiVersion: v2
 name: mapproxy
-version: 0.1.0
+version: 1.0.0
+kubeVersion: ">=1.23.0-0"
 description: |-
-  MapProxy is an open source proxy for geospatial data. 
-  It caches, accelerates and transforms data from existing map services and serves any desktop or web GIS client.
+  MapProxy (uWSGI) para cache e aceleração de serviços de mapas (WMS, WMTS, TMS). A imagem fala
+  só o protocolo uwsgi: o Service não é exposto para fora do cluster, e um proxy reverso (nginx
+  etc.) fica na frente. Seed do cache opcional por CronJob.
 type: application
 keywords:
   - GIS
@@ -11,13 +13,20 @@ keywords:
   - webmap
   - WMS
   - WMTS
-  - Tiles
+  - TMS
+  - tiles
+  - uwsgi
 home: https://www.mapproxy.org/
-sources: 
+sources:
   - https://github.com/mapproxy/mapproxy
   - https://github.com/nds-cprm/mapproxy-oci
+  - https://github.com/nds-cprm/helm-charts
 maintainers:
   - name: Carlos Eduardo Mota
     email: carlos.mota@sgb.gov.br
 icon: https://www.mapproxy.org/img/mapproxy-logo.png
-appVersion: "2.0.2"
+appVersion: "8.1.1"
+dependencies:
+  - name: common
+    version: 2.0.0
+    repository: file://../common
