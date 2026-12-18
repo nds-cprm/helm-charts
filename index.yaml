@@ -2240,6 +2240,35 @@ entries:
     version: 1.0.0
   sqlserver:
   - apiVersion: v2
+    appVersion: 2022-CU28-GDR1-rhel-9.1
+    created: "2026-12-18T01:44:32.178820642Z"
+    dependencies:
+    - name: common
+      repository: file://../common
+      version: 2.0.0
+    description: 'Microsoft SQL Server (imagem RHEL oficial) para desenvolvimento
+      e testes. Uma instância, edição Developer por padrão, sem alta disponibilidade
+      nem backup: não use em produção.'
+    digest: 030cf705cbcdf95156b6796f71bc5f90d0c1fd342106c010e929fdbd857812ae
+    home: https://learn.microsoft.com/sql/linux/sql-server-linux-docker-container-deployment
+    keywords:
+    - sqlserver
+    - mssql
+    - database
+    - development
+    kubeVersion: '>=1.23.0-0'
+    maintainers:
+    - email: carlos.mota@sgb.gov.br
+      name: Carlos Eduardo Mota
+    name: sqlserver
+    sources:
+    - https://mcr.microsoft.com/artifact/mar/mssql/rhel/server
+    - https://github.com/nds-cprm/helm-charts
+    type: application
+    urls:
+    - https://github.com/nds-cprm/helm-charts/releases/download/sqlserver-1.0.0/sqlserver-1.0.0.tgz
+    version: 1.0.0
+  - apiVersion: v2
     appVersion: 2022-latest
     created: "2025-01-22T01:13:39.863109197Z"
     description: A simple helm chart to run Microsoft SQL Server on kubernetes
@@ -2249,4 +2278,4 @@ entries:
     urls:
     - https://github.com/nds-cprm/helm-charts/releases/download/sqlserver-0.1.0/sqlserver-0.1.0.tgz
     version: 0.1.0
-generated: "2026-12-17T23:06:37.654000875Z"
+generated: "2026-12-18T01:44:32.178987663Z"
