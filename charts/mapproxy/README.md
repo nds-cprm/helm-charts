@@ -131,7 +131,7 @@ Com `networkPolicy.enabled`, só os pods de `networkPolicy.from` (e o do `helm t
 O MapProxy lê o `mapproxy.yaml` do `HOME` do container (`/var/lib/mapproxy/config`). O chart monta ali, somente leitura, uma destas fontes:
 
 * **`config.mapproxy`** (e `config.seed`): o conteúdo vai para o ConfigMap `<fullname>-config`, e uma mudança faz rollout dos pods. Os valores passam por `tpl`.
-* **`config.existingConfigMap`**: um ConfigMap já existente, montado inteiro (com o `seed.yaml`, se houver [seed](#seed-do-cache)). Mudanças nele não reiniciam os pods: use `kubectl rollout restart deployment/<fullname>`.
+* **`config.existingConfigMap`**: um ConfigMap já existente, montado inteiro (com o `seed.yaml`, se houver [seed](#seed-do-cache)). Mudanças nele não reiniciam os pods: use `kubectl rollout restart deployment/<fullname>`. O nome não pode ser `<fullname>-config`, que é o do ConfigMap que o chart sempre cria (com o `guard.ini` do [uWSGI](#acesso-à-porta-uwsgi)): o Helm recusaria o ConfigMap externo ou, se ele fosse do próprio release, o sobrescreveria. O mesmo vale para `config.uwsgiFrom.configMap`.
 
 O cache de tiles fica em `/var/lib/mapproxy/cache`, num volume do chart (PVC com `persistence.enabled`, senão `emptyDir`). A variável `MAPPROXY_CACHE_DIR` aponta para ele. **Aponte o `globals.cache.base_dir` para ela**: sem isso, o MapProxy tenta gravar o cache ao lado do `mapproxy.yaml`, que é somente leitura, e os pedidos de tiles falham.
 
@@ -276,6 +276,7 @@ O chart traz um `values.schema.json`, que o Helm aplica no `install`, no `upgrad
 O template recusa também:
 
 * `config.existingConfigMap` junto com `config.mapproxy` ou `config.seed`, e `config.seed` sem `config.mapproxy`;
+* `config.existingConfigMap` ou `config.uwsgiFrom.configMap` com o nome do ConfigMap do próprio chart (`<fullname>-config`);
 * `config.uwsgi` sem `socket` na porta 8000, e mais de um de `config.uwsgi`, `config.uwsgiFrom.configMap` e `config.uwsgiFrom.secret`;
 * `seed.enabled` sem `persistence.enabled` ou sem `seed.yaml`.
 

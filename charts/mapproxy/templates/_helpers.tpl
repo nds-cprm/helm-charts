@@ -248,6 +248,15 @@ Validação dos values. Chama-se no Deployment.
 {{- fail "config.seed: informe também config.mapproxy (o seed.yaml usa os caches do mapproxy.yaml)" }}
 {{- end }}
 {{- $from := .uwsgiFrom | default dict }}
+{{- /* o chart sempre cria o ConfigMap <fullname>-config (guard.ini): um
+       ConfigMap externo com o mesmo nome seria recusado pelo Helm ou, se for
+       do próprio release, sobrescrito */}}
+{{- $own := include "mapproxy.configMapName" $ }}
+{{- range $key, $name := dict "config.existingConfigMap" .existingConfigMap "config.uwsgiFrom.configMap" $from.configMap }}
+{{- if and $name (eq (tpl $name $) $own) }}
+{{- fail (printf "%s: %q é o nome do ConfigMap que o próprio chart cria (guard.ini do uWSGI e configuração dos values); renomeie o ConfigMap externo" $key $own) }}
+{{- end }}
+{{- end }}
 {{- if gt (len (compact (list .uwsgi $from.configMap $from.secret))) 1 }}
 {{- fail "config: informe só um de config.uwsgi, config.uwsgiFrom.configMap e config.uwsgiFrom.secret" }}
 {{- end }}
