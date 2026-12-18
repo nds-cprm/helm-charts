@@ -1877,6 +1877,42 @@ entries:
     version: 0.1.0
   mapproxy:
   - apiVersion: v2
+    appVersion: 8.1.1
+    created: "2026-12-18T12:20:14.777243961Z"
+    dependencies:
+    - name: common
+      repository: file://../common
+      version: 2.0.0
+    description: 'MapProxy (uWSGI) para cache e aceleração de serviços de mapas (WMS,
+      WMTS, TMS). A imagem fala só o protocolo uwsgi: o Service não é exposto para
+      fora do cluster, e um proxy reverso (nginx etc.) fica na frente. Seed do cache
+      opcional por CronJob.'
+    digest: b2e35d2fb65048e44d9d7bb6da14678de44e216867bd78370cc614aa7965f9f3
+    home: https://www.mapproxy.org/
+    icon: https://www.mapproxy.org/img/mapproxy-logo.png
+    keywords:
+    - GIS
+    - FOSS4G
+    - webmap
+    - WMS
+    - WMTS
+    - TMS
+    - tiles
+    - uwsgi
+    kubeVersion: '>=1.23.0-0'
+    maintainers:
+    - email: carlos.mota@sgb.gov.br
+      name: Carlos Eduardo Mota
+    name: mapproxy
+    sources:
+    - https://github.com/mapproxy/mapproxy
+    - https://github.com/nds-cprm/mapproxy-oci
+    - https://github.com/nds-cprm/helm-charts
+    type: application
+    urls:
+    - https://github.com/nds-cprm/helm-charts/releases/download/mapproxy-1.0.0/mapproxy-1.0.0.tgz
+    version: 1.0.0
+  - apiVersion: v2
     appVersion: 2.0.2
     created: "2024-04-29T22:31:56.772820702Z"
     description: MapProxy is an open source proxy for geospatial data.  It caches,
@@ -2278,4 +2314,4 @@ entries:
     urls:
     - https://github.com/nds-cprm/helm-charts/releases/download/sqlserver-0.1.0/sqlserver-0.1.0.tgz
     version: 0.1.0
-generated: "2026-12-18T01:44:32.178987663Z"
+generated: "2026-12-18T12:20:14.777426372Z"
