@@ -1,15 +1,4 @@
-apiVersion: v1
-kind: Service
-metadata:
-  name: {{ include "sqlserver.fullname" . }}
-  labels:
-    {{- include "sqlserver.labels" . | nindent 4 }}
-spec:
-  type: {{ .Values.service.type }}
-  ports:
-    - port: {{ .Values.service.port }}
-      targetPort: tcpsql
-      protocol: TCP
-      name: tcpsql
-  selector:
-    {{- include "sqlserver.selectorLabels" . | nindent 4 }}
+{{- include "common.service" (dict "context" $ "portName" "tds") }}
+---
+{{- /* Headless do StatefulSet (serviceName): DNS estável do pod */}}
+{{ include "common.service" (dict "context" $ "portName" "tds" "nameSuffix" "hl" "headless" true "publishNotReadyAddresses" true) }}

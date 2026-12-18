@@ -1,0 +1,98 @@
+imagePullSecrets:
+  - name: regcred
+global:
+  imagePullSecrets: [mirror-cred]
+  openshift:
+    adaptSecurityContext: auto
+serviceAccount:
+  create: true
+  annotations:
+    example.org/role: database
+podAnnotations:
+  example.org/scrape: "false"
+podLabels:
+  example.org/team: geo
+  example.org/release: "{{ .Release.Name }}"
+acceptEula: true
+edition: Developer
+sqlAgent: false
+collation: Latin1_General_CI_AI
+memoryLimitMB: 2048
+timezone: America/Sao_Paulo
+auth:
+  saPassword: Troque-me-2026
+service:
+  type: NodePort
+  port: 1433
+persistence:
+  enabled: true
+  storageClass: standard
+  size: 2Gi
+  annotations:
+    example.org/backup: "false"
+resources:
+  requests:
+    cpu: 500m
+    memory: 2Gi
+  limits:
+    memory: 3Gi
+terminationGracePeriodSeconds: 90
+extraHosts:
+  - ip: 10.0.0.10
+    hostnames: [db.example.org]
+extraEnv:
+  - name: MSSQL_ENABLE_HADR
+    value: "1"
+extraEnvFrom:
+  - configMapRef:
+      name: "{{ .Release.Name }}-sqlserver-env"
+      optional: true
+extraInitContainers:
+  - name: prepare
+    image: docker.io/library/busybox:1.38
+    command: ["sh", "-c", "ls -la /var/opt/mssql"]
+    securityContext:
+      runAsUser: 65534
+    volumeMounts:
+      - name: data
+        mountPath: /var/opt/mssql
+extraContainers:
+  - name: sidecar
+    image: docker.io/library/busybox:1.38
+    command: ["sh", "-c", "sleep infinity"]
+    securityContext:
+      runAsUser: 65534
+livenessProbe:
+  failureThreshold: 10
+readinessProbe:
+  tcpSocket:
+    port: tds
+startupProbe:
+  failureThreshold: 120
+nodeSelector:
+  kubernetes.io/os: linux
+tolerations:
+  - key: dedicated
+    operator: Equal
+    value: database
+    effect: NoSchedule
+affinity:
+  nodeAffinity:
+    preferredDuringSchedulingIgnoredDuringExecution:
+      - weight: 1
+        preference:
+          matchExpressions:
+            - key: kubernetes.io/os
+              operator: In
+              values: [linux]
+securityContext:
+  readOnlyRootFilesystem: true
+# Substitui o emptyDir do chart em /tmp (exemplo do README)
+extraVolumes:
+  - name: tmp-memoria
+    emptyDir:
+      medium: Memory
+      sizeLimit: 64Mi
+extraVolumeMounts:
+  - name: tmp-memoria
+    mountPath: /tmp

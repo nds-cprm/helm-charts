@@ -1,24 +1,25 @@
 apiVersion: v2
 name: sqlserver
-description: A simple helm chart to run Microsoft SQL Server on kubernetes
-
-# A chart can be either an 'application' or a 'library' chart.
-#
-# Application charts are a collection of templates that can be packaged into versioned archives
-# to be deployed.
-#
-# Library charts provide useful utilities or functions for the chart developer. They're included as
-# a dependency of application charts to inject those utilities and functions into the rendering
-# pipeline. Library charts do not define any templates and therefore cannot be deployed.
+version: 1.0.0
+kubeVersion: ">=1.23.0-0"
+description: |-
+  Microsoft SQL Server (imagem RHEL oficial) para desenvolvimento e testes.
+  Uma instância, edição Developer por padrão, sem alta disponibilidade nem backup: não use em produção.
 type: application
-
-# This is the chart version. This version number should be incremented each time you make changes
-# to the chart and its templates, including the app version.
-# Versions are expected to follow Semantic Versioning (https://semver.org/)
-version: 0.1.0
-
-# This is the version number of the application being deployed. This version number should be
-# incremented each time you make changes to the application. Versions are not expected to
-# follow Semantic Versioning. They should reflect the version the application is using.
-# It is recommended to use it with quotes.
-appVersion: "2022-latest"
+keywords:
+  - sqlserver
+  - mssql
+  - database
+  - development
+home: https://learn.microsoft.com/sql/linux/sql-server-linux-docker-container-deployment
+sources:
+  - https://mcr.microsoft.com/artifact/mar/mssql/rhel/server
+  - https://github.com/nds-cprm/helm-charts
+maintainers:
+  - name: Carlos Eduardo Mota
+    email: carlos.mota@sgb.gov.br
+dependencies:
+  - name: common
+    version: 2.0.0
+    repository: file://../common
+appVersion: "2022-CU28-GDR1-rhel-9.1"

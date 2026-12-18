@@ -1,112 +1,228 @@
 # Default values for sqlserver.
-# This is a YAML-formatted file.
-# Declare variables to be passed into your templates.
+#
+# Microsoft SQL Server para DESENVOLVIMENTO E TESTES: uma instância, sem alta
+# disponibilidade, backup nem tuning. Não use em produção.
 
+# Número de réplicas: 0 ou 1 (o render falha acima disso). 0 para parar o banco
+# sem desinstalar (os dados ficam no PVC).
 replicaCount: 1
 
+global:
+  # Registry que substitui o de todas as imagens do chart (mirror, proxy cache,
+  # registry interno do OpenShift). Ex.: harbor.example.org/mcr
+  # mcr.microsoft.com/mssql/rhel/server -> <imageRegistry>/mssql/rhel/server
+  # Vale também para o busybox do helm test; não altera extraContainers.
+  imageRegistry: ""
+  # Segredos de pull usados por todos os pods do chart (inclusive o helm test),
+  # somados a imagePullSecrets.
+  imagePullSecrets: []
+  openshift:
+    # Adapta o securityContext ao OpenShift/OKD, removendo runAsUser, runAsGroup,
+    # fsGroup e seLinuxOptions (a SCC restricted-v2 atribui esses valores).
+    #   auto: detecta pela API security.openshift.io/v1 (padrão)
+    #   force: sempre adapta (útil com "helm template" fora do cluster)
+    #   disabled: nunca adapta
+    adaptSecurityContext: auto
+
+# Imagem oficial do SQL Server sobre RHEL (só linux/amd64). A tag fixa a CU;
+# a "2022-latest" muda a cada atualização. Outras versões:
+#   tag: "2025-CU11-rhel-9.1"
+# Um banco aberto numa versão mais nova não volta a abrir numa mais antiga.
 image:
   repository: mcr.microsoft.com/mssql/rhel/server
   pullPolicy: IfNotPresent
-  # Overrides the image tag whose default is the chart appVersion.
+  # Padrão: appVersion do chart. Sempre entre aspas.
   tag: ""
 
 imagePullSecrets: []
 nameOverride: ""
 fullnameOverride: ""
 
+# Aceite da licença do SQL Server (ACCEPT_EULA=Y). Sem ele a imagem não sobe e
+# o render falha. Licença da edição Developer:
+# https://go.microsoft.com/fwlink/?linkid=857698
+acceptEula: true
+
+# Edição (MSSQL_PID): Developer (padrão; todos os recursos, uso só em
+# desenvolvimento e teste), Express (gratuita, com limites), Evaluation,
+# Standard, Enterprise ou uma chave de produto. As pagas exigem licença.
+edition: Developer
+
+# SQL Server Agent (MSSQL_AGENT_ENABLED; jobs agendados). Não existe na Express.
+sqlAgent: true
+
+# Collation do servidor (MSSQL_COLLATION). Só vale na criação; vazio: a da
+# imagem (SQL_Latin1_General_CP1_CI_AS).
+collation: ""
+# collation: Latin1_General_CI_AI
+
+# Limite de memória do SQL Server em MB (MSSQL_MEMORY_LIMIT_MB). Vazio: 80% da
+# memória vista pelo container (o limite do pod, se houver). O SQL Server
+# não sobe com menos de 2000 MB.
+memoryLimitMB: ""
+
+# Fuso horário do container (TZ). Vazio: UTC.
+timezone: ""
+# timezone: America/Sao_Paulo
+
+auth:
+  # Banco criado na primeira subida (MSSQL_DB), com /var/opt/mssql/data vazio.
+  # Vazio: só os bancos de sistema.
+  database: ""
+  # Login criado na primeira subida (MSSQL_USER), dono do banco de
+  # auth.database (GRANT CONTROL). Exige auth.database. Vazio: só o sa.
+  username: ""
+  # Senha do login de auth.username (MSSQL_PASSWORD; chave "password" do
+  # Secret). Vazia: gerada como a do sa. Mesma política de senha.
+  password: ""
+  # Senha do sa (MSSQL_SA_PASSWORD), gravada no Secret <fullname> (chave
+  # "sa-password", com helm.sh/resource-policy: keep). Só vale na criação do
+  # banco: depois, trocá-la aqui não muda a do sa (use ALTER LOGIN e atualize
+  # o Secret). O SQL Server exige 8 caracteres de 3 das 4 classes (maiúsculas,
+  # minúsculas, dígitos e símbolos); o render confere.
+  # Vazia: gerada na instalação e mantida nos upgrades. Com "helm template" ou
+  # Argo CD, informe a senha ou use existingSecret (a geração depende de lookup
+  # no cluster).
+  saPassword: ""
+  # Secret já existente com a senha (aceita tpl); o chart não cria nenhum.
+  existingSecret: ""
+  # Chaves das senhas no Secret existente, se não forem "sa-password" e
+  # "password".
+  existingSecretKeys: {}
+  #   sa-password: mssql-sa-password
+  #   password: app-password
+
+initdb:
+  # Scripts .sql rodados pelo sqlcmd (como sa) em ordem alfabética na primeira
+  # subida, depois da criação do banco e do login. Criam o ConfigMap
+  # <fullname>-initdb, montado em /mssql-server-setup-scripts.d. O conteúdo passa
+  # por tpl. Um erro num script não impede a subida: confira o log do pod.
+  scripts: {}
+  #   01-tabelas.sql: |
+  #     USE app;
+  #     CREATE TABLE dbo.itens (id int PRIMARY KEY, nome nvarchar(100));
+  #     GO
+  # ConfigMap já existente com os scripts (aceita tpl). Tem precedência sobre scripts.
+  scriptsConfigMap: ""
+
 serviceAccount:
   # Specifies whether a service account should be created
   create: true
-  # Automatically mount a ServiceAccount's API credentials?
-  automount: true
   # Annotations to add to the service account
   annotations: {}
   # The name of the service account to use.
   # If not set and create is true, a name is generated using the fullname template
   name: ""
 
+# O SQL Server não chama a API do Kubernetes.
+automountServiceAccountToken: false
+
 podAnnotations: {}
+
+# Labels extras dos pods (aceitam tpl). Os pods já recebem
+# app.kubernetes.io/name, instance, version e managed-by; chaves iguais a
+# essas são ignoradas.
 podLabels: {}
 
+# securityContext do pod. Combinado com os defaults da biblioteca common:
+#   runAsNonRoot: true
+#   seccompProfile: {type: RuntimeDefault}
+#   fsGroupChangePolicy: OnRootMismatch
+# Os campos runAsUser, runAsGroup e fsGroup são removidos no OpenShift/OKD (ver
+# global.openshift), onde a SCC atribui o UID; a imagem funciona com UID
+# arbitrário e grupo 0. A imagem declara o usuário pelo nome (USER mssql), e o
+# runAsNonRoot não aceita imagem sem UID numérico: fora do OpenShift, o UID
+# dela (10001) vem fixo aqui. O fsGroup deixa o volume gravável pelo grupo.
 podSecurityContext:
+  runAsUser: 10001
+  runAsGroup: 10001
   fsGroup: 10001
 
-securityContext:
-  # capabilities:
-  #   drop:
-  #   - ALL
-  # readOnlyRootFilesystem: true
-  runAsNonRoot: true
-  runAsUser: 10001
+# securityContext do container. Defaults da biblioteca common e do chart:
+#   allowPrivilegeEscalation: false
+#   capabilities: {drop: [ALL], add: [NET_BIND_SERVICE]}
+#   readOnlyRootFilesystem: true
+# O NET_BIND_SERVICE é exigido pelo binário sqlservr (capability de arquivo);
+# sem ele o container não sobe. Um capabilities aqui substitui o do chart.
+# O filesystem da imagem é somente leitura: o chart monta um emptyDir nos
+# caminhos em que o SQL Server grava. Ver "Filesystem somente leitura" no README.
+securityContext: {}
+
+# Prazo para o desligamento. O entrypoint da imagem ignora o SIGTERM: o
+# preStop manda SHUTDOWN pelo sqlcmd (checkpoint e fechamento dos bancos), que
+# espera as instruções em andamento. Ao fim do prazo, o container recebe SIGKILL.
+terminationGracePeriodSeconds: 60
+
+extraHosts: []
+
+# Variáveis de ambiente extras do container, no formato do Kubernetes
+# (aceita valueFrom de ConfigMap/Secret). Os valores passam por "tpl".
+# Configurações do SQL Server: MSSQL_* (ver a documentação do mssql-conf).
+extraEnv: []
+# - name: MSSQL_ENABLE_HADR   # Always On (grupos de disponibilidade)
+#   value: "1"
+
+extraEnvFrom: []
+
+# Volumes extras do pod. Os valores passam por "tpl". Um volume montado num
+# caminho gravável do chart (ver README) substitui o emptyDir nesse caminho.
+extraVolumes: []
+# - name: backup
+#   persistentVolumeClaim:
+#     claimName: sqlserver-backup
+
+extraVolumeMounts: []
+# - name: backup
+#   mountPath: /var/opt/mssql/backup
+
+extraInitContainers: []
+extraContainers: []
+
+# Probes do container. Padrão:
+#   startupProbe:   tcpSocket na porta "tds", periodSeconds 5, failureThreshold 60 (até 5 min)
+#   livenessProbe:  tcpSocket na porta "tds", periodSeconds 10, failureThreshold 6
+#   readinessProbe: exec sqlcmd "SELECT 1" como sa, periodSeconds 10, failureThreshold 3
+# Os campos informados substituem os do padrão, chave a chave. Outro handler
+# substitui o padrão inteiro. enabled: false desliga a probe.
+livenessProbe: {}
+readinessProbe: {}
+startupProbe: {}
+
+# Porta em que o SQL Server escuta (MSSQL_TCP_PORT; porta nomeada "tds").
+containerPort: 1433
 
 service:
   type: ClusterIP
+  # Porta exposta pelo Service (encaminha para a porta "tds").
   port: 1433
 
-ingress:
-  enabled: false
-  className: ""
+# Volume de dados, montado em /var/opt/mssql. Com enabled: true, vem do
+# volumeClaimTemplate do StatefulSet (PVC data-<fullname>-0, que o "helm
+# uninstall" não apaga). Com enabled: false, é um emptyDir: os dados se perdem
+# quando o pod é recriado.
+# storageClass: "" usa a classe padrão; "-" gera storageClassName: "".
+# O volumeClaimTemplates é imutável: mudar estes campos depois da instalação
+# faz o "helm upgrade" falhar.
+persistence:
+  enabled: true
+  existingClaim: ""
+  storageClass: ""
+  accessModes:
+    - ReadWriteOnce
+  size: 8Gi
   annotations: {}
-    # kubernetes.io/ingress.class: nginx
-    # kubernetes.io/tls-acme: "true"
-  hosts:
-    - host: chart-example.local
-      paths:
-        - path: /
-          pathType: ImplementationSpecific
-  tls: []
-  #  - secretName: chart-example-tls
-  #    hosts:
-  #      - chart-example.local
+  emptyDir: {}
 
-resources: {}
-  # We usually recommend not to specify default resources and to leave this as a conscious
-  # choice for the user. This also increases chances charts run on environments with little
-  # resources, such as Minikube. If you do want to specify resources, uncomment the following
-  # lines, adjust them as necessary, and remove the curly braces after 'resources:'.
+# O SQL Server precisa de pelo menos 2000 MB de memória.
+resources:
+  requests:
+    cpu: 500m
+    memory: 2Gi
   # limits:
-  #   cpu: 100m
-  #   memory: 128Mi
-  # requests:
-  #   cpu: 100m
-  #   memory: 128Mi
-
-livenessProbe: {}
-
-readinessProbe: {}
-
-autoscaling:
-  enabled: false
-  minReplicas: 1
-  maxReplicas: 5
-  targetCPUUtilizationPercentage: 80
-  # targetMemoryUtilizationPercentage: 80
-
-# Additional volumes on the output Deployment definition.
-# volumes: []
-# - name: foo
-#   secret:
-#     secretName: mysecret
-#     optional: false
-
-# Additional volumeMounts on the output Deployment definition.
-# volumeMounts: []
-# - name: foo
-#   mountPath: "/etc/foo"
-#   readOnly: true
+  #   memory: 4Gi
 
 nodeSelector: {}
 
 tolerations: []
 
 affinity: {}
-
-env:
-  ACCEPT_EULA: 'Y'
-  MSSQL_ENABLE_HADR: '1'
-  MSSQL_AGENT_ENABLED: '1'
-  SA_PASSWORD: 'SqL$3rv&r'
-  
-storage:
-  className: ''
-  size: 8Gi

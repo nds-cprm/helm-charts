@@ -1,86 +1,160 @@
+{{- include "sqlserver.validate" . }}
+{{- $initdbCM := include "sqlserver.initdbConfigMap" . }}
+{{- $username := include "sqlserver.username" . }}
 apiVersion: apps/v1
 kind: StatefulSet
 metadata:
-  name: {{ include "sqlserver.fullname" . }}
+  name: {{ include "common.names.fullname" . }}
   labels:
-    {{- include "sqlserver.labels" . | nindent 4 }}
+    {{- include "common.labels.standard" . | nindent 4 }}
 spec:
-  {{- if not .Values.autoscaling.enabled }}
-  replicas: {{ .Values.replicaCount }}
-  {{- end }}
+  replicas: {{ int .Values.replicaCount }}
+  serviceName: {{ include "common.names.fullname" . }}-hl
   selector:
     matchLabels:
-      {{- include "sqlserver.selectorLabels" . | nindent 6 }}
+      {{- include "common.labels.matchLabels" . | nindent 6 }}
   template:
     metadata:
+      {{- /* Sem checksum do Secret: a senha do sa só vale na criação do banco
+             (ver auth.saPassword), então reiniciar o pod não a trocaria */}}
       {{- with .Values.podAnnotations }}
       annotations:
-        {{- toYaml . | nindent 8 }}
+        {{- include "common.tplvalues.render" (dict "value" . "context" $) | nindent 8 }}
       {{- end }}
       labels:
-        {{- include "sqlserver.labels" . | nindent 8 }}
-        {{- with .Values.podLabels }}
-        {{- toYaml . | nindent 8 }}
-        {{- end }}
+        {{- include "common.labels.pod" . | nindent 8 }}
     spec:
-      {{- with .Values.imagePullSecrets }}
-      imagePullSecrets:
-        {{- toYaml . | nindent 8 }}
+      {{- with (include "common.pod.imagePullSecrets" .) }}
+      {{- . | nindent 6 }}
       {{- end }}
-      serviceAccountName: {{ include "sqlserver.serviceAccountName" . }}
+      serviceAccountName: {{ include "common.names.serviceAccountName" . }}
+      {{ include "common.pod.automountServiceAccountToken" . }}
       securityContext:
-        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+        {{- include "common.securityContext.pod" . | nindent 8 }}
+      terminationGracePeriodSeconds: {{ int .Values.terminationGracePeriodSeconds }}
+      {{- $volumes := list (include "common.pvc.volume" (dict "context" $ "name" "data" "statefulset" true)) }}
+      {{- if $initdbCM }}
+      {{- $volumes = append $volumes (printf "- name: initdb\n  configMap:\n    name: %s" $initdbCM) }}
+      {{- end }}
+      {{- /* Filesystem da imagem somente leitura (padrão da common): ver sqlserver.writableDirs */}}
+      {{- $rw := dict "context" $ "dirs" (include "sqlserver.writableDirs" .) }}
+      {{- $volumes = append $volumes (include "common.pod.writableVolumes" $rw) }}
+      {{- $volumes = append $volumes (include "common.pod.extraVolumes" .) }}
+      {{- with (without $volumes "" | join "\n") }}
+      volumes:
+        {{- . | nindent 8 }}
+      {{- end }}
+      {{- with (include "common.pod.hostAliases" .) }}
+      {{- . | nindent 6 }}
+      {{- end }}
+      {{- with (include "common.pod.extraInitContainers" .) }}
+      initContainers:
+        {{- . | nindent 8 }}
+      {{- end }}
       containers:
-        - name: {{ .Chart.Name }}        
+        - name: {{ .Chart.Name }}
+          {{- /* O binário sqlservr tem a capability de arquivo cap_net_bind_service=ep:
+                 sem ela no conjunto do container (o drop: [ALL] da common), o kernel
+                 recusa o exec ("sqlservr: Operation not permitted"). NET_BIND_SERVICE
+                 é a única que a SCC restricted-v2 e o Pod Security restricted aceitam
+                 adicionar. Um capabilities nos values substitui este. */}}
+          {{- $capabilities := dict "capabilities" (dict "drop" (list "ALL") "add" (list "NET_BIND_SERVICE")) }}
           securityContext:
-            {{- toYaml .Values.securityContext | nindent 12 }}
-          image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
+            {{- include "common.securityContext.container" (dict "context" $ "securityContext" (merge (deepCopy (.Values.securityContext | default dict)) $capabilities)) | nindent 12 }}
+          image: {{ include "common.images.image" . | quote }}
           imagePullPolicy: {{ .Values.image.pullPolicy }}
-          ports:
-            - name: tcpsql
-              containerPort: {{ .Values.service.port }}
-              protocol: TCP
-          {{- if .Values.livenessProbe }}
-          livenessProbe:
-            {{- toYaml .Values.livenessProbe | nindent 12 }}
-          {{- end }}
-          {{- if .Values.readinessProbe }}
-          readinessProbe:
-            {{- toYaml .Values.readinessProbe | nindent 12 }}
-          {{- end }}
+          env:
+            - name: ACCEPT_EULA
+              value: "Y"
+            - name: MSSQL_PID
+              value: {{ .Values.edition | quote }}
+            - name: MSSQL_TCP_PORT
+              value: {{ .Values.containerPort | quote }}
+            - name: MSSQL_AGENT_ENABLED
+              value: {{ .Values.sqlAgent | quote }}
+            {{- with .Values.collation }}
+            - name: MSSQL_COLLATION
+              value: {{ . | quote }}
+            {{- end }}
+            {{- with .Values.memoryLimitMB }}
+            - name: MSSQL_MEMORY_LIMIT_MB
+              value: {{ . | quote }}
+            {{- end }}
+            {{- with .Values.timezone }}
+            - name: TZ
+              value: {{ . | quote }}
+            {{- end }}
+            {{- $secretName := include "sqlserver.secretName" . }}
+            {{- $secretKey := include "sqlserver.secretKey" . }}
+            {{- include "common.secrets.envVar" (dict "name" "MSSQL_SA_PASSWORD" "secretName" $secretName "key" $secretKey) | nindent 12 }}
+            {{- /* Senha do sqlcmd da readinessProbe e do preStop */}}
+            {{- include "common.secrets.envVar" (dict "name" "SQLCMDPASSWORD" "secretName" $secretName "key" $secretKey) | nindent 12 }}
+            {{- /* Banco, login e scripts da primeira subida (init_custom_setup.sh da
+                   imagem): só rodam com /var/opt/mssql/data vazio */}}
+            {{- with .Values.auth.database }}
+            - name: MSSQL_DB
+              value: {{ . | quote }}
+            {{- end }}
+            {{- if $username }}
+            - name: MSSQL_USER
+              value: {{ $username | quote }}
+            {{- include "common.secrets.envVar" (dict "name" "MSSQL_PASSWORD" "secretName" $secretName "key" (include "sqlserver.userSecretKey" .)) | nindent 12 }}
+            {{- end }}
+            {{- with (include "common.container.extraEnv" .) }}
+            {{- . | nindent 12 }}
+            {{- end }}
+          {{- with (include "common.container.extraEnvFrom" .) }}
           envFrom:
-            - configMapRef:
-                name: {{ include "sqlserver.fullname" . }}
-            - secretRef:
-                name: {{ include "sqlserver.fullname" . }}        
+            {{- . | nindent 12 }}
+          {{- end }}
+          ports:
+            - name: tds
+              containerPort: {{ .Values.containerPort }}
+              protocol: TCP
+          volumeMounts:
+            - name: data
+              mountPath: /var/opt/mssql
+            {{- with (include "common.container.writableVolumeMounts" $rw) }}
+            {{- . | nindent 12 }}
+            {{- end }}
+            {{- if $initdbCM }}
+            - name: initdb
+              mountPath: /mssql-server-setup-scripts.d
+              readOnly: true
+            {{- end }}
+            {{- with (include "common.container.extraVolumeMounts" .) }}
+            {{- . | nindent 12 }}
+            {{- end }}
+          {{- with (include "common.container.probes" (dict "context" $ "defaults" (include "sqlserver.probes.defaults" .))) }}
+          {{- . | nindent 10 }}
+          {{- end }}
+          {{- /* O entrypoint da imagem (launch_sqlservr.sh) é um bash que roda o
+                 sqlservr em segundo plano e, como PID 1 sem trap, ignora o SIGTERM:
+                 o container só pararia com o SIGKILL, ao fim do prazo. O SHUTDOWN
+                 faz o checkpoint e fecha os bancos, e o container termina. */}}
+          lifecycle:
+            preStop:
+              exec:
+                command:
+                  - /opt/mssql-tools18/bin/sqlcmd
+                  - -S
+                  - "127.0.0.1,{{ .Values.containerPort }}"
+                  - -U
+                  - sa
+                  - -C
+                  - -l
+                  - "10"
+                  - -Q
+                  - SHUTDOWN
           resources:
             {{- toYaml .Values.resources | nindent 12 }}
-          volumeMounts:
-            - name: db-data
-              mountPath: "/var/opt/mssql"
-      {{- with .Values.nodeSelector }}
-      nodeSelector:
-        {{- toYaml . | nindent 8 }}
-      {{- end }}
-      {{- with .Values.affinity }}
-      affinity:
-        {{- toYaml . | nindent 8 }}
-      {{- end }}
-      {{- with .Values.tolerations }}
-      tolerations:
-        {{- toYaml . | nindent 8 }}
-      {{- end }}
-  volumeClaimTemplates:
-    - metadata:
-        name: db-data
-      spec:
-        accessModes:
-          - ReadWriteOnce
-        volumeMode: Filesystem
-        {{- if .Values.storage.className }}
-        storageClassName: {{ .Values.storage.className }}
+        {{- with (include "common.pod.extraContainers" .) }}
+        {{- . | nindent 8 }}
         {{- end }}
-        resources:
-          requests:
-            storage: {{ .Values.storage.size }}
-
+      {{- with (include "common.pod.scheduling" .) }}
+      {{- . | nindent 6 }}
+      {{- end }}
+  {{- with (include "common.pvc.volumeClaimTemplate" (dict "context" $ "name" "data")) }}
+  volumeClaimTemplates:
+    {{- . | nindent 4 }}
+  {{- end }}
