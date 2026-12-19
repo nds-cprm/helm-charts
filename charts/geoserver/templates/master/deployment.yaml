@@ -57,7 +57,7 @@ spec:
         {{- with (include "geoserver.cluster.volume" (dict "context" $ "component" "master")) }}
         {{- . | nindent 8 }}
         {{- end }}
-        {{- with (include "geoserver.appSchema.volume" $) }}
+        {{- with (include "geoserver.appSchema.volume" (dict "context" $ "component" "master")) }}
         {{- . | nindent 8 }}
         {{- end }}
         {{- with (include "common.pod.extraVolumes" $m) }}
@@ -102,7 +102,7 @@ spec:
             {{- with (include "geoserver.cluster.volumeMount" (dict "context" $ "component" "master")) }}
             {{- . | nindent 12 }}
             {{- end }}
-            {{- with (include "geoserver.appSchema.volumeMount" $) }}
+            {{- with (include "geoserver.appSchema.volumeMount" (dict "context" $ "component" "master")) }}
             {{- . | nindent 12 }}
             {{- end }}
             {{- with (include "common.container.extraVolumeMounts" $m) }}

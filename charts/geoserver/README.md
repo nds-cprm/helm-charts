@@ -149,41 +149,57 @@ Use o Ingress do nginx ou o do chart, não os dois no mesmo host.
 
 ## Configuração do GeoServer
 
-Os values `master.config` e `slave.config` viram variáveis de ambiente lidas pelo entrypoint da imagem (ConfigMaps `<fullname>-master` e `<fullname>-slave`; uma mudança faz rollout):
+O `config` da raiz vale para o master e para os slaves; `master.config` e `slave.config` o sobrescrevem chave a chave. Ao contrário do merge do Helm, `false` e `""` do componente também valem, e listas são trocadas inteiras. O resultado vira variáveis de ambiente lidas pelo entrypoint da imagem (ConfigMaps `<fullname>-master` e `<fullname>-slave`; uma mudança faz rollout):
+
+```yaml
+config:                      # master e slaves
+  jvm:
+    JAVA_OPTS: "-XX:MaxRAMPercentage=65"
+  csrf:
+    whitelist: [geoserver.exemplo.gov.br]
+master:
+  config:
+    jvm:
+      JAVA_OPTS: "-XX:MaxRAMPercentage=70"   # só no master; a whitelist da raiz continua
+```
+
+Os slaves trazem padrões próprios em `slave.config` (`console.disabled: true`, `rest.disabled: true`, `cors.allowedOrigins: ["*"]`), que vencem o `config` da raiz: para mudá-los nos slaves, use `slave.config`. `contextPath` e `proxyBaseURL` só valem por componente, e `rest` e `cluster` só em `slave.config`; o template os recusa no `config` da raiz.
 
 | Value | Variável | Padrão |
 | --- | --- | --- |
-| `contextPath` | `GEOSERVER_CONTEXT_PATH` | sem cluster `/geoserver`; com cluster, master `/geoserver-admin` e slaves `/geoserver`. Formato `/segmento[/segmento...]`, cada segmento só com letras, dígitos e `. _ ~ -`, sem barra no fim; a raiz `/`, `/ROOT` (que o Tomcat serviria na raiz), `.` e `..` são recusados. Com cluster, os dois contextos precisam ser diferentes e um não pode ficar dentro do outro (`/geoserver` e `/geoserver/admin`), porque o cookie de sessão de um iria junto para o outro; `/geoserver` e `/geoserver-admin` podem |
+| `contextPath` (só por componente) | `GEOSERVER_CONTEXT_PATH` | sem cluster `/geoserver`; com cluster, master `/geoserver-admin` e slaves `/geoserver`. Formato `/segmento[/segmento...]`, cada segmento só com letras, dígitos e `. _ ~ -`, sem barra no fim; a raiz `/`, `/ROOT` (que o Tomcat serviria na raiz), `.` e `..` são recusados. Com cluster, os dois contextos precisam ser diferentes e um não pode ficar dentro do outro (`/geoserver` e `/geoserver/admin`), porque o cookie de sessão de um iria junto para o outro; `/geoserver` e `/geoserver-admin` podem |
 | `jvm.JAVA_OPTS`, `jvm.CATALINA_OPTS`, `jvm.GEOSERVER_OPTS` | as mesmas | vazios: só os padrões da imagem. Os valores são acrescentados depois dos padrões, que continuam valendo (uma opção repetida prevalece) |
-| `proxyBaseURL` | `PROXY_BASE_URL` | a URL do Ingress do chart, se ligado |
+| `proxyBaseURL` (só por componente) | `PROXY_BASE_URL` | a URL do Ingress do chart, se ligado |
 | `console.disabled` | `GEOSERVER_CONSOLE_DISABLED` | master `false`, slaves `true`. Desligada, a interface responde 404, mas a REST continua aceitando o administrador |
 | `rest.disabled` (só `slave.config`) | `security/rest.properties` da cópia do diretório de dados | `true`: `/rest` e `/gwc/rest` respondem 403 nos slaves; o OWS não muda |
 | `cors.allowedOrigins` | `GEOSERVER_CORS_ALLOWED_ORIGINS` | master vazio (sem CORS), slaves `"*"`; ver [CORS](#cors) |
 | `csrf.disabled`, `csrf.whitelist` | `GEOSERVER_CSRF_DISABLED`, `GEOSERVER_CSRF_WHITELIST` | proteção ligada; o host do Ingress do chart entra na whitelist |
 | `marlinRenderer.disabled` | `GEOSERVER_DISABLE_MARLIN` | `false` |
+| `appSchema.existingSecret` | `GEOSERVER_APPSCHEMA_PROPERTIES_FILE` (Secret montado) | vazio; ver [App-Schema](#app-schema) |
 
 Outras variáveis entram por `extraEnv`/`extraEnvFrom` (na raiz, para os dois componentes, ou em `master.*`/`slave.*`).
 
-Defina `resources.limits.memory`: com limite, a imagem usa 75% dele para o heap (`-XX:MaxRAMPercentage=75`), e o resto fica para a memória da JVM fora do heap. Sem limite, o heap vai até 4 GiB. Para outra proporção, use `jvm.JAVA_OPTS: "-XX:MaxRAMPercentage=60"`; um `-Xmx` fixo também substitui o padrão, mas precisa caber no limite. Antes, definir `GEOSERVER_OPTS` apagava as propriedades padrão da imagem (`forceXY`...), e por isso os values antigos as repetiam; agora a repetição é desnecessária e inofensiva.
+Defina `resources.limits.memory`: com limite, a imagem usa 75% dele para o heap (`-XX:MaxRAMPercentage=75`), e o resto fica para a memória da JVM fora do heap. Sem limite, o heap vai até 4 GiB. Para outra proporção, use `config.jvm.JAVA_OPTS: "-XX:MaxRAMPercentage=60"`; um `-Xmx` fixo também substitui o padrão, mas precisa caber no limite. Antes, definir `GEOSERVER_OPTS` apagava as propriedades padrão da imagem (`forceXY`...), e por isso os values antigos as repetiam; agora a repetição é desnecessária e inofensiva.
 
 ### App-Schema
 
-Os `${...}` dos mapeamentos do App-Schema (por exemplo, a senha do banco de origem) vêm de um arquivo `app-schema.properties`; variáveis de ambiente não são lidas. Ponha o arquivo num Secret e informe o nome em `appSchema.existingSecret`:
+Os `${...}` dos mapeamentos do App-Schema (por exemplo, a senha do banco de origem) vêm de um arquivo `app-schema.properties`; variáveis de ambiente não são lidas. Ponha o arquivo num Secret e informe o nome em `config.appSchema.existingSecret`:
 
 ```bash
 kubectl create secret generic geoserver-app-schema --from-file=app-schema.properties
 ```
 
 ```yaml
-appSchema:
-  existingSecret: geoserver-app-schema
+config:
+  appSchema:
+    existingSecret: geoserver-app-schema
 ```
 
-O Secret precisa ter a chave `app-schema.properties`. O chart o monta em `/etc/geoserver/app-schema` no master e nos slaves e aponta `GEOSERVER_APPSCHEMA_PROPERTIES_FILE` para ele. Uma mudança no Secret só vale depois do `rollout restart`. Não ponha senhas em `jvm.*_OPTS`: o Tomcat grava os argumentos da JVM no log. Os schemas remotos (XSD) são baixados para `app-schema-cache` no diretório de dados; num cluster sem acesso à internet, deixe esse cache pronto no master (os slaves o recebem na cópia). Ver o [README da imagem](https://github.com/nds-cprm/geoserver-oci#app-schema).
+O Secret precisa ter a chave `app-schema.properties`. O chart o monta em `/etc/geoserver/app-schema` no master e nos slaves (`master.config.appSchema` ou `slave.config.appSchema` trocam o Secret de um componente; `existingSecret: ""` o tira dele) e aponta `GEOSERVER_APPSCHEMA_PROPERTIES_FILE` para ele. Uma mudança no Secret só vale depois do `rollout restart`. Não ponha senhas em `jvm.*_OPTS`: o Tomcat grava os argumentos da JVM no log. Os schemas remotos (XSD) são baixados para `app-schema-cache` no diretório de dados; num cluster sem acesso à internet, deixe esse cache pronto no master (os slaves o recebem na cópia). Ver o [README da imagem](https://github.com/nds-cprm/geoserver-oci#app-schema).
 
 ### CORS
 
-`master.config.cors.allowedOrigins` e `slave.config.cors.allowedOrigins` (com `tpl`) aceitam:
+`config.cors.allowedOrigins` (só o master, porque o padrão dos slaves vence), `master.config.cors.allowedOrigins` e `slave.config.cors.allowedOrigins` (com `tpl`) aceitam:
 
 | Valor | Efeito |
 | --- | --- |
@@ -255,7 +271,7 @@ A 2.0.0 mantém os nomes dos recursos (`<fullname>-master`, `<fullname>-slave`, 
    | 1.x | 2.0.0 |
    | --- | --- |
    | `pvc.data`, `pvc.cache` | `persistence.data`, `persistence.cache` |
-   | `master.config.appSchema.propertiesFile`, `slave.config.appSchema.propertiesFile` | `appSchema.existingSecret` (Secret com a chave `app-schema.properties`; o chart monta o arquivo) |
+   | `master.config.appSchema.propertiesFile`, `slave.config.appSchema.propertiesFile` | `config.appSchema.existingSecret` (Secret com a chave `app-schema.properties`; o chart monta o arquivo) |
    | `pvc.*.storage.className` | `persistence.*.storageClass` (`""` continua usando a classe padrão) |
    | `pvc.*.volumeName` | `persistence.*.volumeName` com `storageClass: "-"` (a 1.x gravava `storageClassName: ""` junto com o `volumeName`) |
    | `pvc.*.storage.size`, `pvc.*.storage.accessModes` | `persistence.*.size`, `persistence.*.accessModes` |
@@ -295,7 +311,7 @@ O chart traz um `values.schema.json`, aplicado no `install`, no `upgrade`, no `t
 * `ingress.enabled` sem `ingress.host.name`;
 * securityContext que a SCC `restricted-v2` do OpenShift/OKD (e o Pod Security `restricted`) barraria: `privileged`, `allowPrivilegeEscalation: true`, `runAsNonRoot: false`, `runAsUser: 0`, capabilities além de `NET_BIND_SERVICE`, seccomp fora de `RuntimeDefault`/`Localhost`.
 
-O template recusa também os values da 1.x que mudaram ([Atualização da 1.x](#atualização-da-1x)), `contextPath` fora do formato, contextos iguais ou um dentro do outro no master e nos slaves e origens de CORS inválidas ([CORS](#cors)), `master.config.appSchema`/`slave.config.appSchema` preenchidos (saíram; use `appSchema.existingSecret`). Chaves que o schema não conhece são aceitas.
+O template recusa também os values da 1.x que mudaram ([Atualização da 1.x](#atualização-da-1x)), `contextPath` fora do formato, contextos iguais ou um dentro do outro no master e nos slaves e origens de CORS inválidas ([CORS](#cors)), `appSchema.propertiesFile` preenchido (saiu; use `config.appSchema.existingSecret`) e `contextPath`, `proxyBaseURL`, `rest` ou `cluster` no `config` da raiz. Chaves que o schema não conhece são aceitas.
 
 ## Parâmetros
 
@@ -346,9 +362,10 @@ A coluna "Exemplo" usa a forma compacta do YAML. O `values.yaml` traz outros exe
 | `cluster.brokerURL` | Broker externo; vazio usa o subchart. | `""` | `tcp://broker:61616` |
 | `cluster.waitForBroker.enabled`, `.timeout` | Init container que espera o broker. | `true`, `300` | |
 | `cluster.existingConfigMap.master`, `.slave` | ConfigMaps existentes com o `cluster.properties` (com `tpl`); vazio: gerados pelo chart. | `""` | `geo-cluster-slave` |
-| `appSchema.existingSecret` | Secret existente com a chave `app-schema.properties`, montado no master e nos slaves ([App-Schema](#app-schema)). | vazio | `appSchema: {existingSecret: geoserver-app-schema}` |
 
 ### Master e slaves
+
+Na raiz, `config.*` é a configuração do GeoServer comum aos dois componentes ([tabela](#configuração-do-geoserver)); exemplo: `config: {appSchema: {existingSecret: geoserver-app-schema}}`.
 
 Os dois componentes aceitam os mesmos parâmetros, em `master.*` e `slave.*`:
 
@@ -361,7 +378,7 @@ Os dois componentes aceitam os mesmos parâmetros, em `master.*` e `slave.*`:
 | `service.type`, `.port`, `.annotations` | Service do componente (e as opções da `common`). | `ClusterIP`, `8080` | `{port: 80}` |
 | `resources` | Recursos do container. | `{}` | `{limits: {memory: 5Gi}}` |
 | `livenessProbe`, `readinessProbe`, `startupProbe` | Combinados com as probes padrão. | `{}` | `{periodSeconds: 15}` |
-| `config.*` | Configuração do GeoServer ([tabela](#configuração-do-geoserver)). | | |
+| `config.*` | Sobrescreve o `config` da raiz chave a chave ([tabela](#configuração-do-geoserver)). | slaves: `console`, `rest` e `cors` próprios | |
 | `extraEnv`, `extraEnvFrom`, `initContainers`, `extraContainers`, `extraHosts`, `extraVolumes`, `extraVolumeMounts` | Extras do componente, somados aos da raiz. | `[]` | |
 | `nodeSelector`, `tolerations`, `affinity`, `topologySpreadConstraints`, `priorityClassName` | Agendamento. | vazios | |
 | `slave.dataEmptyDir` | `emptyDir` do diretório de dados de cada slave. | `{sizeLimit: 1Gi}` | `{sizeLimit: 5Gi}` |

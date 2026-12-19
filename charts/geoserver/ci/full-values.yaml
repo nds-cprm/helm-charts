@@ -181,5 +181,12 @@ nginx:
     hosts:
       - host: mapas.minikube.local
 
-appSchema:
-  existingSecret: "{{ .Release.Name }}-app-schema"
+# Comum ao master e aos slaves; master.config sobrescreve jvm e csrf.
+config:
+  jvm:
+    JAVA_OPTS: "-XX:MaxRAMPercentage=65"
+  csrf:
+    whitelist:
+      - mapas.minikube.local
+  appSchema:
+    existingSecret: "{{ .Release.Name }}-app-schema"

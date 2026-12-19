@@ -138,13 +138,37 @@ context.
 {{- end }}
 
 {{/*
+Configuração de um componente: o config da raiz (comum ao master e aos slaves)
+com o <componente>.config por cima, chave a chave. Ao contrário do merge do
+Helm, false, "" e 0 do componente também valem; listas são trocadas inteiras.
+Parâmetros: context, component. Saída em YAML (use fromYaml).
+*/}}
+{{- define "geoserver.config" -}}
+{{- $root := .context }}
+{{- $base := $root.Values.config | default dict }}
+{{- $over := (get $root.Values .component).config | default dict }}
+{{- include "geoserver.config.merge" (dict "base" $base "over" $over) }}
+{{- end }}
+{{- define "geoserver.config.merge" -}}
+{{- $out := deepCopy (.base | default dict) }}
+{{- range $k, $v := (.over | default dict) }}
+{{- if and (kindIs "map" $v) (kindIs "map" (get $out $k)) }}
+{{- $_ := set $out $k (include "geoserver.config.merge" (dict "base" (get $out $k) "over" $v) | fromYaml) }}
+{{- else }}
+{{- $_ := set $out $k $v }}
+{{- end }}
+{{- end }}
+{{- toYaml $out }}
+{{- end }}
+
+{{/*
 Variáveis do GeoServer de um componente (master ou slave), lidas pelo
 entrypoint da imagem. Parâmetros: context, component.
 */}}
 {{- define "geoserver.configData" -}}
 {{- $root := .context }}{{- $component := .component }}
 {{- $v := get $root.Values $component }}
-{{- $c := $v.config }}
+{{- $c := include "geoserver.config" (dict "context" $root "component" $component) | fromYaml }}
 {{- $isMaster := eq $component "master" }}
 # Diretórios
 GEOSERVER_DATA_DIR: {{ $root.Values.persistence.data.mountPath | quote }}
@@ -180,7 +204,7 @@ GEOSERVER_CSRF_WHITELIST: {{ join "," . | quote }}
 {{- end }}
 {{- end }}
 GEOSERVER_DISABLE_MARLIN: {{ $c.marlinRenderer.disabled | toString | lower | quote }}
-{{- if (include "geoserver.appSchema.secretName" $root) }}
+{{- if (include "geoserver.appSchema.secretName" (dict "context" $root "component" $component)) }}
 GEOSERVER_APPSCHEMA_PROPERTIES_FILE: "/etc/geoserver/app-schema/app-schema.properties"
 {{- end }}
 # CORS: "*", lista de origens ou vazio (sem filtro). Com uma lista e o Ingress
@@ -270,12 +294,14 @@ data:
 
 {{/* Volume e montagem do ConfigMap do cluster.properties. Parâmetros: context, component */}}
 {{/*
-App-Schema: Secret existente (appSchema.existingSecret) com a chave
-app-schema.properties (os ${...} dos mapeamentos, como as senhas dos bancos de
-origem), montado em /etc/geoserver/app-schema no master e nos slaves.
+App-Schema: Secret existente (config.appSchema.existingSecret, da raiz ou do
+componente) com a chave app-schema.properties (os ${...} dos mapeamentos, como
+as senhas dos bancos de origem), montado em /etc/geoserver/app-schema.
+Parâmetros: context, component.
 */}}
 {{- define "geoserver.appSchema.secretName" -}}
-{{- tpl (toString (dig "existingSecret" "" (.Values.appSchema | default dict))) . }}
+{{- $c := include "geoserver.config" . | fromYaml }}
+{{- tpl (toString (dig "appSchema" "existingSecret" "" $c)) .context }}
 {{- end }}
 {{- define "geoserver.appSchema.volume" -}}
 {{- with (include "geoserver.appSchema.secretName" .) -}}
@@ -376,7 +402,8 @@ do chart estiver ligado, o host dele em https e http. Parâmetros: context, comp
 {{- define "geoserver.cors.origins" -}}
 {{- $root := .context }}
 {{- $origins := list }}
-{{- range ((get $root.Values .component).config.cors.allowedOrigins | default list) }}
+{{- $c := include "geoserver.config" (dict "context" $root "component" .component) | fromYaml }}
+{{- range (dig "cors" "allowedOrigins" list $c) }}
 {{- $origins = append $origins (tpl (toString .) $root | trim) }}
 {{- end }}
 {{- if and $origins (not (has "*" $origins)) $root.Values.ingress.enabled $root.Values.ingress.host.name }}
@@ -404,12 +431,21 @@ um contexto dentro do outro (o cookie de sessão de um iria junto para o outro).
 {{- fail (printf "master.config.contextPath (%s) e slave.config.contextPath (%s): um não pode ficar dentro do outro" $contexts.master $contexts.slave) }}
 {{- end }}
 {{- end }}
-{{- range $component := list "master" "slave" }}
-{{- $old := dig "config" "appSchema" dict (get $.Values $component | default dict) }}
-{{- range $k, $val := ($old | default dict) }}
-{{- if $val }}
-{{- fail (printf "%s.config.appSchema.%s: saiu; use appSchema.existingSecret (raiz), um Secret com a chave app-schema.properties, montado no master e nos slaves (ver o README)" $component $k) }}
+{{- /* Chaves que só valem por componente não entram no config da raiz */}}
+{{- range $k := list "contextPath" "proxyBaseURL" }}
+{{- if hasKey ($.Values.config | default dict) $k }}
+{{- fail (printf "config.%s: vale só por componente; use master.config.%s ou slave.config.%s" $k $k $k) }}
 {{- end }}
+{{- end }}
+{{- range $k := list "rest" "cluster" }}
+{{- if hasKey ($.Values.config | default dict) $k }}
+{{- fail (printf "config.%s: vale só nos slaves; use slave.config.%s" $k $k) }}
+{{- end }}
+{{- end }}
+{{- range $component := list "master" "slave" }}
+{{- $c := include "geoserver.config" (dict "context" $ "component" $component) | fromYaml }}
+{{- if dig "appSchema" "propertiesFile" "" $c }}
+{{- fail (printf "%s.config.appSchema.propertiesFile: saiu; use config.appSchema.existingSecret, um Secret com a chave app-schema.properties que o chart monta (ver o README)" $component) }}
 {{- end }}
 {{- end }}
 {{- range $component := list "master" "slave" }}

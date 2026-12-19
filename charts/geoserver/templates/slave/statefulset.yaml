@@ -53,7 +53,7 @@ spec:
         {{- include "common.pvc.volume" (dict "context" $ "name" "cache" "nameSuffix" "cache" "persistence" $cache) | nindent 8 }}
         {{- include "common.pod.writableVolumes" $rw | nindent 8 }}
         {{- include "geoserver.cluster.volume" (dict "context" $ "component" "slave") | nindent 8 }}
-        {{- with (include "geoserver.appSchema.volume" $) }}
+        {{- with (include "geoserver.appSchema.volume" (dict "context" $ "component" "slave")) }}
         {{- . | nindent 8 }}
         {{- end }}
         {{- with (include "common.pod.extraVolumes" $s) }}
@@ -132,7 +132,7 @@ spec:
               mountPath: {{ .Values.persistence.cache.mountPath }}
             {{- include "common.container.writableVolumeMounts" $rw | nindent 12 }}
             {{- include "geoserver.cluster.volumeMount" (dict "context" $ "component" "slave") | nindent 12 }}
-            {{- with (include "geoserver.appSchema.volumeMount" $) }}
+            {{- with (include "geoserver.appSchema.volumeMount" (dict "context" $ "component" "slave")) }}
             {{- . | nindent 12 }}
             {{- end }}
             {{- with (include "common.container.extraVolumeMounts" $s) }}

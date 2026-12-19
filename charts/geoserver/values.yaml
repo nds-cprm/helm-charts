@@ -117,12 +117,37 @@ persistence:
     keep: false
     mountPath: /srv/geoserver/cache
 
-# App-Schema: Secret existente com a chave app-schema.properties (os ${...}
-# dos mapeamentos, como as senhas dos bancos de origem). Montado em
-# /etc/geoserver/app-schema no master e nos slaves. Uma mudança no Secret pede
-# rollout restart.
-appSchema:
-  existingSecret: ""
+# Configuração do GeoServer comum ao master e aos slaves. master.config e
+# slave.config sobrescrevem chave a chave (false e "" também valem; listas são
+# trocadas inteiras). Os padrões em slave.config (console, rest, cors) vencem
+# o que for posto aqui: para mudá-los nos slaves, use slave.config.
+# contextPath, proxyBaseURL, rest e cluster só valem por componente.
+config:
+  # Acrescentadas depois dos padrões da imagem, que continuam valendo (uma
+  # opção repetida aqui prevalece). Ex.: JAVA_OPTS: "-XX:MaxRAMPercentage=60"
+  jvm:
+    JAVA_OPTS: ""
+    CATALINA_OPTS: ""
+    GEOSERVER_OPTS: ""
+  console:
+    disabled: false
+  # CORS: "*" (qualquer site lê, sem credenciais), lista de origens
+  # (http(s)://host[:porta]) ou vazio (sem filtro: o navegador bloqueia as
+  # leituras entre sites). Com uma lista, o host do Ingress do chart entra
+  # sozinho; outro endereço público da interface precisa estar na lista,
+  # senão os formulários dela recebem 403 atrás de TLS. Ver o README.
+  cors:
+    allowedOrigins: []
+  csrf:
+    disabled: false
+    whitelist: []
+  marlinRenderer:
+    disabled: false
+  # App-Schema: Secret existente com a chave app-schema.properties (os ${...}
+  # dos mapeamentos, como as senhas dos bancos de origem), montado em
+  # /etc/geoserver/app-schema. Uma mudança no Secret pede rollout restart.
+  appSchema:
+    existingSecret: ""
 
 # JMS Cluster: o master (administração) publica as mudanças do catálogo num
 # tópico do ActiveMQ (subchart activemq) e os slaves (público) as aplicam.
@@ -203,31 +228,13 @@ master:
   topologySpreadConstraints: []
   priorityClassName: ""
 
+  # Sobrescreve o config da raiz chave a chave (jvm, console, cors, csrf,
+  # marlinRenderer, appSchema).
   config:
     # Vazio: /geoserver sem cluster, /geoserver-admin com cluster.
     contextPath: ""
-    # Acrescentadas depois dos padrões da imagem, que continuam valendo (uma
-    # opção repetida aqui prevalece). Ex.: JAVA_OPTS: "-XX:MaxRAMPercentage=60"
-    jvm:
-      JAVA_OPTS: ""
-      CATALINA_OPTS: ""
-      GEOSERVER_OPTS: ""
     # Vazio: a URL do Ingress do chart (com ingress.enabled).
     proxyBaseURL: ""
-    console:
-      disabled: false
-    # CORS: "*" (qualquer site lê, sem credenciais), lista de origens
-    # (http(s)://host[:porta]) ou vazio (sem filtro: o navegador bloqueia as
-    # leituras entre sites). Com uma lista, o host do Ingress do chart entra
-    # sozinho; outro endereço público da interface precisa estar na lista,
-    # senão os formulários dela recebem 403 atrás de TLS. Ver o README.
-    cors:
-      allowedOrigins: []
-    csrf:
-      disabled: false
-      whitelist: []
-    marlinRenderer:
-      disabled: false
 
 # Slaves: atendem o público (só com cluster.enabled). StatefulSet.
 slave:
@@ -282,15 +289,11 @@ slave:
   topologySpreadConstraints: []
   priorityClassName: ""
 
+  # Sobrescreve o config da raiz chave a chave. console, rest e cors têm
+  # padrão próprio aqui, que vence o da raiz.
   config:
     # Vazio: /geoserver.
     contextPath: ""
-    # Acrescentadas depois dos padrões da imagem, que continuam valendo (uma
-    # opção repetida aqui prevalece). Ex.: JAVA_OPTS: "-XX:MaxRAMPercentage=60"
-    jvm:
-      JAVA_OPTS: ""
-      CATALINA_OPTS: ""
-      GEOSERVER_OPTS: ""
     proxyBaseURL: ""
     console:
       disabled: true
@@ -304,11 +307,6 @@ slave:
     cors:
       allowedOrigins:
         - "*"
-    csrf:
-      disabled: false
-      whitelist: []
-    marlinRenderer:
-      disabled: false
     cluster:
       connection:
         enabled: true

@@ -574,6 +574,77 @@
         }
       }
     },
+    "config": {
+      "type": "object",
+      "description": "Configuração do GeoServer comum ao master e aos slaves (contextPath, proxyBaseURL, rest e cluster só por componente; conferido no template).",
+      "properties": {
+        "jvm": {
+          "type": "object",
+          "properties": {
+            "JAVA_OPTS": {
+              "type": "string"
+            },
+            "CATALINA_OPTS": {
+              "type": "string"
+            },
+            "GEOSERVER_OPTS": {
+              "type": "string"
+            }
+          }
+        },
+        "console": {
+          "type": "object",
+          "properties": {
+            "disabled": {
+              "type": "boolean"
+            }
+          }
+        },
+        "cors": {
+          "type": "object",
+          "properties": {
+            "allowedOrigins": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "description": "\"*\" ou http(s)://host[:porta], sem caminho nem barra no fim (aceita tpl; conferido no template)"
+              }
+            }
+          }
+        },
+        "csrf": {
+          "type": "object",
+          "properties": {
+            "disabled": {
+              "type": "boolean"
+            },
+            "whitelist": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "marlinRenderer": {
+          "type": "object",
+          "properties": {
+            "disabled": {
+              "type": "boolean"
+            }
+          }
+        },
+        "appSchema": {
+          "type": "object",
+          "description": "Secret existente com a chave app-schema.properties, montado em /etc/geoserver/app-schema.",
+          "properties": {
+            "existingSecret": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
     "cluster": {
       "type": "object",
       "properties": {
@@ -827,8 +898,18 @@
                   "type": "boolean"
                 }
               }
+            },
+            "appSchema": {
+              "type": "object",
+              "description": "Secret existente com a chave app-schema.properties, montado em /etc/geoserver/app-schema.",
+              "properties": {
+                "existingSecret": {
+                  "type": "string"
+                }
+              }
             }
-          }
+          },
+          "description": "Sobrescreve o config da raiz chave a chave."
         },
         "extraEnv": {
           "description": "Lista de EnvVar do Kubernetes (nunca mapa).",
@@ -1177,8 +1258,18 @@
                   }
                 }
               }
+            },
+            "appSchema": {
+              "type": "object",
+              "description": "Secret existente com a chave app-schema.properties, montado em /etc/geoserver/app-schema.",
+              "properties": {
+                "existingSecret": {
+                  "type": "string"
+                }
+              }
             }
-          }
+          },
+          "description": "Sobrescreve o config da raiz chave a chave."
         },
         "extraEnv": {
           "description": "Lista de EnvVar do Kubernetes (nunca mapa).",
@@ -1358,15 +1449,6 @@
     },
     "initContainers": {
       "$ref": "#/definitions/containerList"
-    },
-    "appSchema": {
-      "type": "object",
-      "description": "Secret existente com a chave app-schema.properties, montado no master e nos slaves.",
-      "properties": {
-        "existingSecret": {
-          "type": "string"
-        }
-      }
     }
   }
 }
