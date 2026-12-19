@@ -57,7 +57,7 @@ slave:
 ```
 
 * O master grava o diretório de dados no PVC `<fullname>-data`. Cada slave copia esse diretório para um `emptyDir` próprio (`slave.dataEmptyDir`) no início do pod, pelo init container `copy-geoserver-data`, e depois recebe as mudanças pelo JMS. O PVC de dados precisa ser montável pelos slaves, que podem estar em outros nós: `ReadOnlyMany` ou `ReadWriteMany` (NFS, por exemplo).
-* O cache do GeoWebCache (`<fullname>-cache`, `ReadWriteMany`) é montado em todos os pods.
+* O cache do GeoWebCache (`<fullname>-cache`, `ReadWriteMany`) é montado em todos os pods (`GEOWEBCACHE_CACHE_DIR`). Os slaves gravam nele os tiles que geram. Uma pasta `gwc/` no diretório de dados do master (cache de antes de ligar o cluster) não é copiada para os slaves e pode ser apagada.
 * Com `cluster.enabled`, os dois PVCs são sempre criados, mesmo com `persistence.*.enabled: false`.
 * O master tem uma réplica só: ele grava o diretório de dados. Escale os slaves (`slave.replicaCount` ou `slave.autoscaling`).
 * O `cluster.properties` de cada componente vem de um ConfigMap montado em `/etc/geoserver/cluster`. A imagem o copia a cada início para um diretório temporário (`/srv/geoserver/cluster`), porque o GeoServer reescreve o arquivo. Por padrão, o chart gera os ConfigMaps `<fullname>-master-cluster` e `<fullname>-slave-cluster` a partir dos values (`cluster.*` e `slave.config.cluster.connection`); uma mudança neles faz rollout. Mudanças feitas na página do JMS Cluster na interface valem até o pod ser recriado.
@@ -94,7 +94,7 @@ slave:
   ```
 
   Ao criar o primeiro workspace ou o primeiro store de um workspace, cada slave define o próprio padrão ao receber o item, e o resultado fica igual ao do master.
-* **Nunca recarregue o catálogo do master** (`/rest/reload`, botão "Reload" da interface): o master envia a criação de todos os recursos aos slaves. Também não altere a configuração pelos slaves (a interface deles já vem desligada, `slave.config.console.disabled`).
+* **Nunca recarregue o catálogo do master** (`/rest/reload`, botão "Reload" da interface): o master envia a criação de todos os recursos aos slaves. Também não altere a configuração pelos slaves: a interface deles já vem desligada (`slave.config.console.disabled`), e a REST e a REST do GeoWebCache também (`slave.config.rest.disabled`, 403 inclusive para o administrador, por qualquer caminho: Ingress do chart, nginx ou Service). Com a REST ligada, uma mudança por um slave não seria replicada e sumiria no reinício, e um `truncate`/`masstruncate` limparia o cache compartilhado. O nginx do chart também responde 404 em `<slave>/rest` e `<slave>/gwc/rest`. A opção `readOnly` do `cluster.properties` não fecha a REST: ela só impede o nó de gravar as mudanças no disco.
 * **GeoFence (por exemplo, com o GeoNode):** a imagem `ndscprm/geoserver` não traz a extensão, mas numa imagem que a tenha, as regras devem ficar num banco compartilhado por todos os nós (o GeoNode usa o próprio PostGIS, em `geofence/geofence-datasource-ovr.properties`), e o JMS não replica nem o cache de regras nem a invalidação dele. Quem chama `PUT /rest/geofence/ruleCache/invalidate` (ou o apelido `/rest/ruleCache/invalidate`) só no master (o GeoNode faz isso a cada mudança de permissão) deixa os slaves com as regras antigas até o cache deles expirar: no GeoServer 2.28, por padrão, `cacheRefresh=30000` e `cacheExpire=60000` (ms), ou seja, no máximo cerca de 1 minuto. Opções:
   1. aceitar a janela padrão (os slaves só servem leitura);
   2. encurtá-la no `geofence/geofence.properties` do diretório de dados do master, que os slaves copiam ao iniciar (mais consultas ao banco de regras):
@@ -106,6 +106,15 @@ slave:
 
   3. invalidar o cache em todos os nós: a aplicação chama o `invalidate` também em cada slave, com os endereços dos pods obtidos pelo Service headless `<fullname>-slave-hl` (resolve para o IP de cada pod pronto). No GeoNode, isso é uma mudança na função `invalidate_cache` de `geonode/geoserver/geofence.py`.
 * Segurança (usuários, grupos, papéis, filtros de autenticação) e a configuração do GeoWebCache não são citadas na documentação da extensão como replicadas: mudanças nelas também pedem o `rollout restart` dos slaves.
+
+### GeoWebCache no cluster
+
+Todos os nós usam o mesmo cache. Configure no master:
+
+* **Provedor de lock:** em *Tile Caching > Caching Defaults*, use o provedor de lock por arquivo NIO (`nioLock`). O padrão, em memória, não coordena os nós: dois pods podem gerar o mesmo metatile ao mesmo tempo. Não há corrupção, porque o tile é gravado num arquivo temporário e renomeado; há só trabalho repetido. A configuração fica no `gwc-gs.xml` do diretório de dados, e os slaves a recebem ao subir.
+* **Disk quota:** com o armazenamento H2 padrão, o banco da cota fica no cache compartilhado, e vários nós não podem abrir o mesmo arquivo H2. Para limitar o tamanho do cache no cluster, use o armazenamento JDBC (PostgreSQL), ou deixe a cota desligada (padrão).
+* **Gridsets e blobstores:** ficam no `geowebcache.xml` do cache compartilhado, que os slaves só leem ao subir. Depois de mudá-los no master, faça o `rollout restart` dos slaves. As camadas em cache (`gwc-layers/`) e os padrões (`gwc-gs.xml`) ficam no diretório de dados e seguem a mesma regra.
+* A limpeza do cache quando uma camada ou estilo muda é feita pelo master. Como o cache é o mesmo, vale para todos os nós (o cache em memória do GeoWebCache, *in-memory BlobStore caching*, deve ficar desligado, padrão, porque cada slave manteria os tiles antigos).
 
 ## Acesso
 
@@ -145,9 +154,10 @@ Os values `master.config` e `slave.config` viram variáveis de ambiente lidas pe
 | Value | Variável | Padrão |
 | --- | --- | --- |
 | `contextPath` | `GEOSERVER_CONTEXT_PATH` | sem cluster `/geoserver`; com cluster, master `/geoserver-admin` e slaves `/geoserver`. Formato `/segmento[/segmento...]`, cada segmento só com letras, dígitos e `. _ ~ -`, sem barra no fim; a raiz `/`, `/ROOT` (que o Tomcat serviria na raiz), `.` e `..` são recusados. Com cluster, os dois contextos precisam ser diferentes e um não pode ficar dentro do outro (`/geoserver` e `/geoserver/admin`), porque o cookie de sessão de um iria junto para o outro; `/geoserver` e `/geoserver-admin` podem |
-| `jvm.JAVA_OPTS`, `jvm.CATALINA_OPTS`, `jvm.GEOSERVER_OPTS` | as mesmas | os da imagem (heap `-Xms2G -Xmx4G`) |
+| `jvm.JAVA_OPTS`, `jvm.CATALINA_OPTS`, `jvm.GEOSERVER_OPTS` | as mesmas | vazios: só os padrões da imagem. Os valores são acrescentados depois dos padrões, que continuam valendo (uma opção repetida prevalece) |
 | `proxyBaseURL` | `PROXY_BASE_URL` | a URL do Ingress do chart, se ligado |
-| `console.disabled` | `GEOSERVER_CONSOLE_DISABLED` | master `false`, slaves `true` |
+| `console.disabled` | `GEOSERVER_CONSOLE_DISABLED` | master `false`, slaves `true`. Desligada, a interface responde 404, mas a REST continua aceitando o administrador |
+| `rest.disabled` (só `slave.config`) | `security/rest.properties` da cópia do diretório de dados | `true`: `/rest` e `/gwc/rest` respondem 403 nos slaves; o OWS não muda |
 | `cors.allowedOrigins` | `GEOSERVER_CORS_ALLOWED_ORIGINS` | master vazio (sem CORS), slaves `"*"`; ver [CORS](#cors) |
 | `csrf.disabled`, `csrf.whitelist` | `GEOSERVER_CSRF_DISABLED`, `GEOSERVER_CSRF_WHITELIST` | proteção ligada; o host do Ingress do chart entra na whitelist |
 | `marlinRenderer.disabled` | `GEOSERVER_DISABLE_MARLIN` | `false` |
@@ -155,7 +165,7 @@ Os values `master.config` e `slave.config` viram variáveis de ambiente lidas pe
 
 Outras variáveis entram por `extraEnv`/`extraEnvFrom` (na raiz, para os dois componentes, ou em `master.*`/`slave.*`).
 
-Ajuste o heap (`jvm.JAVA_OPTS`) junto com `resources.limits.memory`: o padrão da imagem (4 GiB) passa de um limite menor, e o pod é morto por falta de memória.
+Defina `resources.limits.memory`: com limite, a imagem usa 75% dele para o heap (`-XX:MaxRAMPercentage=75`), e o resto fica para a memória da JVM fora do heap. Sem limite, o heap vai até 4 GiB. Para outra proporção, use `jvm.JAVA_OPTS: "-XX:MaxRAMPercentage=60"`; um `-Xmx` fixo também substitui o padrão, mas precisa caber no limite. Antes, definir `GEOSERVER_OPTS` apagava as propriedades padrão da imagem (`forceXY`...), e por isso os values antigos as repetiam; agora a repetição é desnecessária e inofensiva.
 
 ### CORS
 

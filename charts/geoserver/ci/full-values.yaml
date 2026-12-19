@@ -109,8 +109,8 @@ master:
   config:
     contextPath: /geoserver-admin
     jvm:
-      JAVA_OPTS: "-server -Djava.awt.headless=true -Xms1G -Xmx2G"
-      GEOSERVER_OPTS: "-Dorg.geotools.referencing.forceXY=true"
+      JAVA_OPTS: "-XX:MaxRAMPercentage=70"
+      GEOSERVER_OPTS: "-DGEOSERVER_NODE_OPTS=id:master"
     cors:
       allowedOrigins:
         - https://geoportal.exemplo.gov.br

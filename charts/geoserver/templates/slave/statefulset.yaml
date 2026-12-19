@@ -61,7 +61,9 @@ spec:
       {{- end }}
       initContainers:
         # Copia o diretório de dados do master, sem o cluster/ (a configuração
-        # do JMS Cluster vem das variáveis do slave). Sem preservar dono e
+        # do JMS Cluster vem do ConfigMap do slave) e sem o gwc/ (com cluster,
+        # o cache do GeoWebCache fica no PVC <fullname>-cache; um gwc/ de antes
+        # só teria tiles velhos, copiados a cada início). Sem preservar dono e
         # datas: como não-root, "cp -p" falha. command (e não args): o
         # entrypoint da imagem iniciaria a configuração do Tomcat.
         - name: copy-geoserver-data
@@ -75,7 +77,14 @@ spec:
             - |
               umask 0007
               cd /mnt/master-data
-              find . -mindepth 1 -maxdepth 1 ! -name cluster -exec cp -r {} {{ $dataDir }}/ \;
+              find . -mindepth 1 -maxdepth 1 ! -name cluster ! -name gwc -exec cp -r {} {{ $dataDir }}/ \;
+              {{- if $v.config.rest.disabled }}
+              # REST fechada no slave (slave.config.rest.disabled): um papel que
+              # ninguém tem, em /rest e /gwc/rest; o OWS não muda
+              mkdir -p {{ $dataDir }}/security
+              echo '/**;GET,HEAD,POST,DELETE,PUT,PATCH,OPTIONS=ROLE_REST_DISABLED' > {{ $dataDir }}/security/rest.properties
+              echo "REST desligada (security/rest.properties)"
+              {{- end }}
               echo "diretório de dados copiado do master: $(du -sh {{ $dataDir }} | cut -f1)"
           volumeMounts:
             - name: master-data

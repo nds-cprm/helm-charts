@@ -166,8 +166,8 @@ master:
     port: 8080
     annotations: {}
 
-  # O heap padrão da imagem é -Xms2G -Xmx4G (JAVA_OPTS): ajuste os dois
-  # juntos (config.jvm.JAVA_OPTS).
+  # Defina limits.memory: com limite, o heap padrão da imagem é 75% dele
+  # (-XX:MaxRAMPercentage=75); sem limite, vai até 4 GiB.
   resources: {}
     # requests:
     #   cpu: 500m
@@ -199,6 +199,8 @@ master:
   config:
     # Vazio: /geoserver sem cluster, /geoserver-admin com cluster.
     contextPath: ""
+    # Acrescentadas depois dos padrões da imagem, que continuam valendo (uma
+    # opção repetida aqui prevalece). Ex.: JAVA_OPTS: "-XX:MaxRAMPercentage=60"
     jvm:
       JAVA_OPTS: ""
       CATALINA_OPTS: ""
@@ -278,12 +280,20 @@ slave:
   config:
     # Vazio: /geoserver.
     contextPath: ""
+    # Acrescentadas depois dos padrões da imagem, que continuam valendo (uma
+    # opção repetida aqui prevalece). Ex.: JAVA_OPTS: "-XX:MaxRAMPercentage=60"
     jvm:
       JAVA_OPTS: ""
       CATALINA_OPTS: ""
       GEOSERVER_OPTS: ""
     proxyBaseURL: ""
     console:
+      disabled: true
+    # REST (/rest e /gwc/rest) fechada nos slaves, também para o administrador
+    # (403): o init grava security/rest.properties na cópia do diretório de
+    # dados. Uma mudança pela REST de um slave não seria replicada e sumiria no
+    # reinício; pela REST do GeoWebCache, limparia o cache compartilhado.
+    rest:
       disabled: true
     # CORS dos slaves (só OWS público e anônimo): "*" por padrão.
     cors:

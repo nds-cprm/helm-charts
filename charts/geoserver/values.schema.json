@@ -1123,6 +1123,14 @@
                 }
               }
             },
+            "rest": {
+              "type": "object",
+              "properties": {
+                "disabled": {
+                  "type": "boolean"
+                }
+              }
+            },
             "cors": {
               "type": "object",
               "properties": {
