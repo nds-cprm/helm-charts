@@ -1,6 +1,6 @@
 apiVersion: v2
 name: sqlserver
-version: 1.0.0
+version: 1.0.1
 kubeVersion: ">=1.23.0-0"
 description: |-
   Microsoft SQL Server (imagem RHEL oficial) para desenvolvimento e testes.
@@ -20,6 +20,6 @@ maintainers:
     email: carlos.mota@sgb.gov.br
 dependencies:
   - name: common
-    version: 2.0.0
+    version: "~2.0.0"
     repository: file://../common
 appVersion: "2022-CU28-GDR1-rhel-9.1"
