@@ -5,3 +5,6 @@ values.*.yaml
 manifest.yml
 manifest.yaml
 charts/teste
+
+# Backups e pacotes locais (ex.: diretório de dados do GeoServer de homologação)
+*.tar.gz
