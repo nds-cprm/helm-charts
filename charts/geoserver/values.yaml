@@ -117,6 +117,13 @@ persistence:
     keep: false
     mountPath: /srv/geoserver/cache
 
+# App-Schema: Secret existente com a chave app-schema.properties (os ${...}
+# dos mapeamentos, como as senhas dos bancos de origem). Montado em
+# /etc/geoserver/app-schema no master e nos slaves. Uma mudança no Secret pede
+# rollout restart.
+appSchema:
+  existingSecret: ""
+
 # JMS Cluster: o master (administração) publica as mudanças do catálogo num
 # tópico do ActiveMQ (subchart activemq) e os slaves (público) as aplicam.
 cluster:
@@ -221,8 +228,6 @@ master:
       whitelist: []
     marlinRenderer:
       disabled: false
-    appSchema:
-      propertiesFile: ""
 
 # Slaves: atendem o público (só com cluster.enabled). StatefulSet.
 slave:
@@ -304,8 +309,6 @@ slave:
       whitelist: []
     marlinRenderer:
       disabled: false
-    appSchema:
-      propertiesFile: ""
     cluster:
       connection:
         enabled: true

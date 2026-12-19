@@ -180,3 +180,6 @@ nginx:
     className: nginx
     hosts:
       - host: mapas.minikube.local
+
+appSchema:
+  existingSecret: "{{ .Release.Name }}-app-schema"

@@ -180,8 +180,8 @@ GEOSERVER_CSRF_WHITELIST: {{ join "," . | quote }}
 {{- end }}
 {{- end }}
 GEOSERVER_DISABLE_MARLIN: {{ $c.marlinRenderer.disabled | toString | lower | quote }}
-{{- with $c.appSchema.propertiesFile }}
-GEOSERVER_APPSCHEMA_PROPERTIES_FILE: {{ . | quote }}
+{{- if (include "geoserver.appSchema.secretName" $root) }}
+GEOSERVER_APPSCHEMA_PROPERTIES_FILE: "/etc/geoserver/app-schema/app-schema.properties"
 {{- end }}
 # CORS: "*", lista de origens ou vazio (sem filtro). Com uma lista e o Ingress
 # do chart, o host dele entra (http e https), para a interface atrás de TLS.
@@ -269,6 +269,32 @@ data:
 {{- end }}
 
 {{/* Volume e montagem do ConfigMap do cluster.properties. Parâmetros: context, component */}}
+{{/*
+App-Schema: Secret existente (appSchema.existingSecret) com a chave
+app-schema.properties (os ${...} dos mapeamentos, como as senhas dos bancos de
+origem), montado em /etc/geoserver/app-schema no master e nos slaves.
+*/}}
+{{- define "geoserver.appSchema.secretName" -}}
+{{- tpl (toString (dig "existingSecret" "" (.Values.appSchema | default dict))) . }}
+{{- end }}
+{{- define "geoserver.appSchema.volume" -}}
+{{- with (include "geoserver.appSchema.secretName" .) -}}
+- name: app-schema
+  secret:
+    secretName: {{ . }}
+    items:
+      - key: app-schema.properties
+        path: app-schema.properties
+{{- end }}
+{{- end }}
+{{- define "geoserver.appSchema.volumeMount" -}}
+{{- if (include "geoserver.appSchema.secretName" .) -}}
+- name: app-schema
+  mountPath: /etc/geoserver/app-schema
+  readOnly: true
+{{- end }}
+{{- end }}
+
 {{- define "geoserver.cluster.volume" -}}
 {{- if .context.Values.cluster.enabled -}}
 - name: cluster-source
@@ -376,6 +402,14 @@ um contexto dentro do outro (o cookie de sessão de um iria junto para o outro).
 {{- if .Values.cluster.enabled }}
 {{- if or (hasPrefix (printf "%s/" $contexts.slave) $contexts.master) (hasPrefix (printf "%s/" $contexts.master) $contexts.slave) }}
 {{- fail (printf "master.config.contextPath (%s) e slave.config.contextPath (%s): um não pode ficar dentro do outro" $contexts.master $contexts.slave) }}
+{{- end }}
+{{- end }}
+{{- range $component := list "master" "slave" }}
+{{- $old := dig "config" "appSchema" dict (get $.Values $component | default dict) }}
+{{- range $k, $val := ($old | default dict) }}
+{{- if $val }}
+{{- fail (printf "%s.config.appSchema.%s: saiu; use appSchema.existingSecret (raiz), um Secret com a chave app-schema.properties, montado no master e nos slaves (ver o README)" $component $k) }}
+{{- end }}
 {{- end }}
 {{- end }}
 {{- range $component := list "master" "slave" }}

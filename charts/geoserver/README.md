@@ -86,7 +86,7 @@ slave:
 ### Limitações do JMS Cluster
 
 * **Escala reduzida:** a fila de um slave removido (por exemplo `<fullname>-slave-2` depois de diminuir as réplicas, também pelo HPA) fica no ActiveMQ acumulando as mensagens do master até a réplica voltar, quando são aplicadas. Se a escala não for voltar, apague a fila pelo console do ActiveMQ (aba *Queues*).
-* **O que replica:** workspaces, namespaces, stores, camadas, estilos (com os arquivos SLD) e as configurações globais e dos serviços. **Não replica** arquivos de dados (GeoTIFF, shapefile enviados ao diretório de dados do master): o slave recebe a configuração do store, mas o arquivo só chega quando o pod é recriado (cópia do diretório de dados). Dados usados em cluster ficam fora do diretório de dados, num banco (PostGIS) ou num volume compartilhado montado no mesmo caminho em todos os pods (`extraVolumes`/`extraVolumeMounts`).
+* **O que replica:** workspaces, namespaces, stores, camadas, estilos (com os arquivos SLD) e as configurações globais e dos serviços. **Não replica** arquivos de dados (GeoTIFF, shapefile enviados ao diretório de dados do master): o slave recebe a configuração do store, mas o arquivo só chega quando o pod é recriado (cópia do diretório de dados). Dados usados em cluster ficam fora do diretório de dados, num banco (PostGIS) ou num volume compartilhado montado no mesmo caminho em todos os pods (`extraVolumes`/`extraVolumeMounts`). O mesmo vale para os arquivos de mapeamento do App-Schema (`workspaces/<ws>/<store>/*.xml`) e o `app-schema-cache`: depois de criar ou mudar um mapeamento no master, faça o `rollout restart` dos slaves.
 * **Workspace, namespace e datastore padrão (Java 17 e 21):** a troca do padrão no master não chega aos slaves. A extensão tenta serializar o catálogo inteiro e o Java recusa (`No converter available` no log do master, com `ReentrantLock` ou `AccessControlContext`). Abrir o módulo com `--add-opens` só muda o erro de pacote, e o GeoServer 2.28 exige Java 17 ou mais novo. Depois de trocar um padrão no master, recrie os slaves, que copiam o diretório de dados de novo:
 
   ```bash
@@ -161,11 +161,25 @@ Os values `master.config` e `slave.config` viram variáveis de ambiente lidas pe
 | `cors.allowedOrigins` | `GEOSERVER_CORS_ALLOWED_ORIGINS` | master vazio (sem CORS), slaves `"*"`; ver [CORS](#cors) |
 | `csrf.disabled`, `csrf.whitelist` | `GEOSERVER_CSRF_DISABLED`, `GEOSERVER_CSRF_WHITELIST` | proteção ligada; o host do Ingress do chart entra na whitelist |
 | `marlinRenderer.disabled` | `GEOSERVER_DISABLE_MARLIN` | `false` |
-| `appSchema.propertiesFile` | `GEOSERVER_APPSCHEMA_PROPERTIES_FILE` | |
 
 Outras variáveis entram por `extraEnv`/`extraEnvFrom` (na raiz, para os dois componentes, ou em `master.*`/`slave.*`).
 
 Defina `resources.limits.memory`: com limite, a imagem usa 75% dele para o heap (`-XX:MaxRAMPercentage=75`), e o resto fica para a memória da JVM fora do heap. Sem limite, o heap vai até 4 GiB. Para outra proporção, use `jvm.JAVA_OPTS: "-XX:MaxRAMPercentage=60"`; um `-Xmx` fixo também substitui o padrão, mas precisa caber no limite. Antes, definir `GEOSERVER_OPTS` apagava as propriedades padrão da imagem (`forceXY`...), e por isso os values antigos as repetiam; agora a repetição é desnecessária e inofensiva.
+
+### App-Schema
+
+Os `${...}` dos mapeamentos do App-Schema (por exemplo, a senha do banco de origem) vêm de um arquivo `app-schema.properties`; variáveis de ambiente não são lidas. Ponha o arquivo num Secret e informe o nome em `appSchema.existingSecret`:
+
+```bash
+kubectl create secret generic geoserver-app-schema --from-file=app-schema.properties
+```
+
+```yaml
+appSchema:
+  existingSecret: geoserver-app-schema
+```
+
+O Secret precisa ter a chave `app-schema.properties`. O chart o monta em `/etc/geoserver/app-schema` no master e nos slaves e aponta `GEOSERVER_APPSCHEMA_PROPERTIES_FILE` para ele. Uma mudança no Secret só vale depois do `rollout restart`. Não ponha senhas em `jvm.*_OPTS`: o Tomcat grava os argumentos da JVM no log. Os schemas remotos (XSD) são baixados para `app-schema-cache` no diretório de dados; num cluster sem acesso à internet, deixe esse cache pronto no master (os slaves o recebem na cópia). Ver o [README da imagem](https://github.com/nds-cprm/geoserver-oci#app-schema).
 
 ### CORS
 
@@ -241,6 +255,7 @@ A 2.0.0 mantém os nomes dos recursos (`<fullname>-master`, `<fullname>-slave`, 
    | 1.x | 2.0.0 |
    | --- | --- |
    | `pvc.data`, `pvc.cache` | `persistence.data`, `persistence.cache` |
+   | `master.config.appSchema.propertiesFile`, `slave.config.appSchema.propertiesFile` | `appSchema.existingSecret` (Secret com a chave `app-schema.properties`; o chart monta o arquivo) |
    | `pvc.*.storage.className` | `persistence.*.storageClass` (`""` continua usando a classe padrão) |
    | `pvc.*.volumeName` | `persistence.*.volumeName` com `storageClass: "-"` (a 1.x gravava `storageClassName: ""` junto com o `volumeName`) |
    | `pvc.*.storage.size`, `pvc.*.storage.accessModes` | `persistence.*.size`, `persistence.*.accessModes` |
@@ -280,7 +295,7 @@ O chart traz um `values.schema.json`, aplicado no `install`, no `upgrade`, no `t
 * `ingress.enabled` sem `ingress.host.name`;
 * securityContext que a SCC `restricted-v2` do OpenShift/OKD (e o Pod Security `restricted`) barraria: `privileged`, `allowPrivilegeEscalation: true`, `runAsNonRoot: false`, `runAsUser: 0`, capabilities além de `NET_BIND_SERVICE`, seccomp fora de `RuntimeDefault`/`Localhost`.
 
-O template recusa também os values da 1.x que mudaram ([Atualização da 1.x](#atualização-da-1x)), `contextPath` fora do formato, contextos iguais ou um dentro do outro no master e nos slaves e origens de CORS inválidas ([CORS](#cors)). Chaves que o schema não conhece são aceitas.
+O template recusa também os values da 1.x que mudaram ([Atualização da 1.x](#atualização-da-1x)), `contextPath` fora do formato, contextos iguais ou um dentro do outro no master e nos slaves e origens de CORS inválidas ([CORS](#cors)), `master.config.appSchema`/`slave.config.appSchema` preenchidos (saíram; use `appSchema.existingSecret`). Chaves que o schema não conhece são aceitas.
 
 ## Parâmetros
 
@@ -331,6 +346,7 @@ A coluna "Exemplo" usa a forma compacta do YAML. O `values.yaml` traz outros exe
 | `cluster.brokerURL` | Broker externo; vazio usa o subchart. | `""` | `tcp://broker:61616` |
 | `cluster.waitForBroker.enabled`, `.timeout` | Init container que espera o broker. | `true`, `300` | |
 | `cluster.existingConfigMap.master`, `.slave` | ConfigMaps existentes com o `cluster.properties` (com `tpl`); vazio: gerados pelo chart. | `""` | `geo-cluster-slave` |
+| `appSchema.existingSecret` | Secret existente com a chave `app-schema.properties`, montado no master e nos slaves ([App-Schema](#app-schema)). | vazio | `appSchema: {existingSecret: geoserver-app-schema}` |
 
 ### Master e slaves
 

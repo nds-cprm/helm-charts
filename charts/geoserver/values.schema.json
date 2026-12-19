@@ -827,14 +827,6 @@
                   "type": "boolean"
                 }
               }
-            },
-            "appSchema": {
-              "type": "object",
-              "properties": {
-                "propertiesFile": {
-                  "type": "string"
-                }
-              }
             }
           }
         },
@@ -1165,14 +1157,6 @@
                 }
               }
             },
-            "appSchema": {
-              "type": "object",
-              "properties": {
-                "propertiesFile": {
-                  "type": "string"
-                }
-              }
-            },
             "cluster": {
               "type": "object",
               "properties": {
@@ -1374,6 +1358,15 @@
     },
     "initContainers": {
       "$ref": "#/definitions/containerList"
+    },
+    "appSchema": {
+      "type": "object",
+      "description": "Secret existente com a chave app-schema.properties, montado no master e nos slaves.",
+      "properties": {
+        "existingSecret": {
+          "type": "string"
+        }
+      }
     }
   }
 }
