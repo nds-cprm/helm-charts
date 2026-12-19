@@ -6,9 +6,11 @@ Não gera recursos sozinha. Cada chart a declara como dependência:
 ```yaml
 dependencies:
   - name: common
-    version: 2.0.0
+    version: "~2.0.0"
     repository: file://../common
 ```
+
+A faixa `~2.0.0` aceita qualquer 2.0.x. Com a versão exata, uma correção da biblioteca (patch) quebraria o `helm dependency build` de todos os charts (o Helm confere a versão do chart local) e exigiria um bump em cada um.
 
 ## Convenção de chamada
 

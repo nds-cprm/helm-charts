@@ -11,7 +11,7 @@ description: |-
   PodDisruptionBudget, PersistentVolumeClaim, Secret com existingSecret e
   teste de conexão).
 type: library
-version: 2.0.0
+version: 2.0.1
 kubeVersion: ">=1.23.0-0"
 keywords:
   - common

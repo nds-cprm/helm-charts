@@ -51,7 +51,9 @@ Valor (texto puro) de uma chave de um Secret criado pelo chart, nesta ordem:
   1. "value" informado;
   2. o valor já existente no cluster (lookup do Secret secretName), para não
      trocar a senha a cada upgrade;
-  3. gerado com randAlphaNum, se generate: true;
+  3. gerado com randAlphaNum, se generate: true (um sorteio por Secret, chave
+     e tamanho em cada render, guardado no contexto raiz: o Secret e o
+     common.annotations.checksum, que o renderiza de novo, recebem o mesmo valor);
   4. erro, pedindo o valor ou um existingSecret.
 Parâmetros (dict): context, secretName, key, value, generate (bool),
 length (padrão 24), description (texto do erro; padrão: a chave).
@@ -67,7 +69,22 @@ length (padrão 24), description (texto do erro; padrão: a chave).
 {{- if hasKey $data .key }}
 {{- index $data .key | b64dec }}
 {{- else if get . "generate" }}
-{{- randAlphaNum (get . "length" | default 24 | int) }}
+{{- /* Um sorteio por chave em cada render: o common.annotations.checksum
+       renderiza o Secret de novo, e um segundo randAlphaNum daria outro valor
+       (o checksum da instalação não bateria com o do upgrade, e o pod
+       reiniciaria no primeiro upgrade). O contexto raiz é o mesmo em todos
+       os templates do chart. */}}
+{{- $cache := get $root "commonGeneratedSecrets" }}
+{{- if not (kindIs "map" $cache) }}
+{{- $cache = dict }}
+{{- $_ := set $root "commonGeneratedSecrets" $cache }}
+{{- end }}
+{{- $length := get . "length" | default 24 | int }}
+{{- $cacheKey := printf "%s/%s/%d" .secretName .key $length }}
+{{- if not (hasKey $cache $cacheKey) }}
+{{- $_ := set $cache $cacheKey (randAlphaNum $length) }}
+{{- end }}
+{{- get $cache $cacheKey }}
 {{- else }}
 {{- fail (printf "%s: informe o valor ou um existingSecret" (get . "description" | default .key)) }}
 {{- end }}

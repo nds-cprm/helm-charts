@@ -98,6 +98,7 @@ data:
   secretKeyMapped: "password"
   generatedLength: "12"
   generatedDefaultLength: "24"
+  generatedStable: "true"
   tplvalues: "ci-common-test"
   claimName: "full-data"
   claimNameExisting: "ci-legado"
