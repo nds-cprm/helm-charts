@@ -3,6 +3,36 @@ entries:
   activemq-classic:
   - apiVersion: v2
     appVersion: 6.1.2
+    created: "2026-12-19T21:39:44.97672547Z"
+    dependencies:
+    - name: common
+      repository: file://../common
+      version: ^2.0.0
+    description: 'Apache ActiveMQ® Classic: broker de mensagens multiprotocolo (OpenWire/JMS,
+      AMQP, STOMP, MQTT e WebSocket), com console web. Um broker, com credenciais
+      aplicadas pelo chart e dados em PVC. Usado pelo GeoServer em cluster.'
+    digest: 42726394db53f7b2ebb300263c8c9b8ac4076c713bd1038c657a16a2cd6ddb2b
+    home: https://activemq.apache.org/components/classic/
+    icon: https://activemq.apache.org/assets/img/activemq_logo_black_small.png
+    keywords:
+    - activemq
+    - jms
+    - message broker
+    kubeVersion: '>=1.23.0-0'
+    maintainers:
+    - email: carlos.mota@sgb.gov.br
+      name: Carlos Eduardo Mota
+    name: activemq-classic
+    sources:
+    - https://github.com/apache/activemq
+    - https://github.com/nds-cprm/activemq-classic-oci
+    - https://github.com/nds-cprm/helm-charts
+    type: application
+    urls:
+    - https://github.com/nds-cprm/helm-charts/releases/download/activemq-classic-1.0.3/activemq-classic-1.0.3.tgz
+    version: 1.0.3
+  - apiVersion: v2
+    appVersion: 6.1.2
     created: "2026-12-19T13:57:14.067055599Z"
     dependencies:
     - name: common
@@ -129,6 +159,31 @@ entries:
     version: 0.1.0
   common:
   - apiVersion: v2
+    created: "2026-12-19T21:39:45.115089497Z"
+    description: 'Biblioteca de helpers compartilhados pelos charts deste repositório:
+      nomes, labels e imagem (com global.imageRegistry); fragmentos do Pod (securityContext
+      não-root com filesystem somente leitura e adaptação ao OpenShift/OKD, diretórios
+      graváveis em emptyDir, extras de env, volumes e hosts, probes, init containers,
+      sidecars e espera por dependências); e recursos padronizados (Service, ServiceAccount,
+      Ingress, HPA, PodDisruptionBudget, PersistentVolumeClaim, Secret com existingSecret
+      e teste de conexão).'
+    digest: 8eef541eb27fa58161944ebabdd186d8531e08a125e425f4fccf8d43fdbdb583
+    keywords:
+    - common
+    - helper
+    - library
+    kubeVersion: '>=1.23.0-0'
+    maintainers:
+    - email: carlos.mota@sgb.gov.br
+      name: Carlos Eduardo Mota
+    name: common
+    sources:
+    - https://github.com/nds-cprm/helm-charts
+    type: library
+    urls:
+    - https://github.com/nds-cprm/helm-charts/releases/download/common-2.1.0/common-2.1.0.tgz
+    version: 2.1.0
+  - apiVersion: v2
     created: "2026-12-19T13:57:14.250555012Z"
     description: 'Biblioteca de helpers compartilhados pelos charts deste repositório:
       nomes, labels e imagem (com global.imageRegistry); fragmentos do Pod (securityContext
@@ -233,6 +288,40 @@ entries:
     - https://github.com/nds-cprm/helm-charts/releases/download/common-0.1.0/common-0.1.0.tgz
     version: 0.1.0
   dspace:
+  - apiVersion: v2
+    appVersion: dspace-8.1
+    created: "2026-12-19T21:39:45.306324775Z"
+    dependencies:
+    - name: common
+      repository: file://../common
+      version: ^2.0.0
+    description: DSpace is an open source repository application that allows you to
+      capture, store, index, preserve and distribute your digital material including
+      text, video, audio and data. DSpace provides a way to manage your materials
+      and publications in a professionally maintained repository to give them greater
+      visibility and accessibility over time.
+    digest: 63c0428c4756edea964669fb4c274848f06749e24f8c7b1f60e845f2a35634a3
+    home: https://dspace.lyrasis.org/
+    icon: http://dspace.lyrasis.org/wp-content/uploads/2021/10/DSpace-logo-light.png
+    keywords:
+    - Repository
+    - Catalog
+    - Documents
+    kubeVersion: '>=1.23.0-0'
+    maintainers:
+    - email: carlos.mota@sgb.gov.br
+      name: Carlos Eduardo Mota
+    - email: marcelo.zoel@sgb.gov.br
+      name: Marcelo Zoel
+    name: dspace
+    sources:
+    - https://github.com/DSpace/DSpace
+    - https://github.com/DSpace/dspace-angular
+    - https://github.com/nds-cprm/dspace-angular
+    type: application
+    urls:
+    - https://github.com/nds-cprm/helm-charts/releases/download/dspace-1.1.2/dspace-1.1.2.tgz
+    version: 1.1.2
   - apiVersion: v2
     appVersion: dspace-8.1
     created: "2026-12-19T13:57:14.476481336Z"
@@ -542,6 +631,38 @@ entries:
     - https://github.com/nds-cprm/helm-charts/releases/download/dspace-0.1.0/dspace-0.1.0.tgz
     version: 0.1.0
   geonetwork:
+  - apiVersion: v2
+    appVersion: 3.10.2
+    created: "2026-12-19T21:39:45.475199127Z"
+    dependencies:
+    - name: common
+      repository: file://../common
+      version: ^2.0.0
+    description: GeoNetwork is a catalog application to manage spatially referenced
+      resources. It provides powerful metadata editing and search functions as well
+      as an interactive web map viewer. It is currently used in numerous Spatial Data
+      Infrastructure initiatives across the world
+    digest: 04c06a8c6f54d98a856312409a69425aca7bf6671cf005e29ed0d28dee1bca10
+    home: https://geonetwork-opensource.org/
+    icon: https://geonetwork-opensource.org/_static/chrome/geonetwork3-logo.png
+    keywords:
+    - GIS
+    - FOSS4G
+    - catalog
+    - CSW
+    - metadata
+    kubeVersion: '>=1.23.0-0'
+    maintainers:
+    - email: carlos.mota@sgb.gov.br
+      name: Carlos Eduardo Mota
+    name: geonetwork
+    sources:
+    - https://github.com/geonetwork/core-geonetwork
+    - https://github.com/nds-cprm/geonetwork-oci
+    type: application
+    urls:
+    - https://github.com/nds-cprm/helm-charts/releases/download/geonetwork-1.1.2/geonetwork-1.1.2.tgz
+    version: 1.1.2
   - apiVersion: v2
     appVersion: 3.10.2
     created: "2026-12-19T13:57:14.677172264Z"
@@ -1455,6 +1576,51 @@ entries:
   geoserver:
   - apiVersion: v2
     appVersion: 2.28.6
+    created: "2026-12-19T21:39:45.624528845Z"
+    dependencies:
+    - alias: activemq
+      condition: cluster.enabled
+      name: activemq-classic
+      repository: https://nds-cprm.github.io/helm-charts/
+      version: 1.0.1
+    - condition: nginx.enabled
+      name: nginx
+      repository: https://nds-cprm.github.io/helm-charts/
+      version: 1.1.0
+    - name: common
+      repository: file://../common
+      version: ^2.0.0
+    description: 'GeoServer (imagem não-root ndscprm/geoserver) sozinho ou em cluster
+      JMS: master para administração e slaves para o público, com o ActiveMQ como
+      broker (subchart activemq-classic) e o nginx opcional na frente (subchart nginx).
+      Persistência do diretório de dados e do cache do GeoWebCache, Ingress, HPA e
+      PDB dos slaves. Compatível com OpenShift/OKD (restricted-v2) e com o Pod Security
+      restricted; filesystem somente leitura.'
+    digest: ea1d07c206750b75d5c2ac28e6efe59ce9f34dff85cfd386d078938577e3d29d
+    home: https://geoserver.org/
+    icon: https://geoserver.org/img/geoserver-logo.png
+    keywords:
+    - GIS
+    - FOSS4G
+    - webmap
+    - WMS
+    - WFS
+    - WCS
+    kubeVersion: '>=1.23.0-0'
+    maintainers:
+    - email: carlos.mota@sgb.gov.br
+      name: Carlos Eduardo Mota
+    name: geoserver
+    sources:
+    - https://github.com/nds-cprm/helm-charts
+    - https://github.com/nds-cprm/geoserver-oci
+    - https://github.com/geoserver/geoserver
+    type: application
+    urls:
+    - https://github.com/nds-cprm/helm-charts/releases/download/geoserver-2.0.1/geoserver-2.0.1.tgz
+    version: 2.0.1
+  - apiVersion: v2
+    appVersion: 2.28.6
     created: "2026-12-19T13:57:14.863823103Z"
     dependencies:
     - alias: activemq
@@ -2044,6 +2210,42 @@ entries:
   mapproxy:
   - apiVersion: v2
     appVersion: 8.1.1
+    created: "2026-12-19T21:39:45.785436334Z"
+    dependencies:
+    - name: common
+      repository: file://../common
+      version: ^2.0.0
+    description: 'MapProxy (uWSGI) para cache e aceleração de serviços de mapas (WMS,
+      WMTS, TMS). A imagem fala só o protocolo uwsgi: o Service não é exposto para
+      fora do cluster, e um proxy reverso (nginx etc.) fica na frente. Seed do cache
+      opcional por CronJob.'
+    digest: 1de35b1bc20d6afc092bcef64947d6dfefc74455c2ee7d0170a76ca713602e53
+    home: https://www.mapproxy.org/
+    icon: https://www.mapproxy.org/img/mapproxy-logo.png
+    keywords:
+    - GIS
+    - FOSS4G
+    - webmap
+    - WMS
+    - WMTS
+    - TMS
+    - tiles
+    - uwsgi
+    kubeVersion: '>=1.23.0-0'
+    maintainers:
+    - email: carlos.mota@sgb.gov.br
+      name: Carlos Eduardo Mota
+    name: mapproxy
+    sources:
+    - https://github.com/mapproxy/mapproxy
+    - https://github.com/nds-cprm/mapproxy-oci
+    - https://github.com/nds-cprm/helm-charts
+    type: application
+    urls:
+    - https://github.com/nds-cprm/helm-charts/releases/download/mapproxy-1.0.3/mapproxy-1.0.3.tgz
+    version: 1.0.3
+  - apiVersion: v2
+    appVersion: 8.1.1
     created: "2026-12-19T13:57:15.053331975Z"
     dependencies:
     - name: common
@@ -2180,6 +2382,42 @@ entries:
   mapserver:
   - apiVersion: v2
     appVersion: 8.6.7
+    created: "2026-12-19T21:39:46.032616352Z"
+    dependencies:
+    - name: common
+      repository: file://../common
+      version: ^2.0.0
+    description: 'MapServer (FastCGI) para publicar dados espaciais em WMS, WFS, WCS
+      e OGC API, com suporte a Oracle Spatial. A imagem fala só FastCGI: o Service
+      não é exposto para fora do cluster, e um proxy reverso (nginx etc.) fica na
+      frente.'
+    digest: ddec520df031f8b9a518bb5432dc08ff7022eeb5ae2183164cf78d577d88f181
+    home: https://mapserver.org/
+    icon: https://mapserver.org/_static/banner.png
+    keywords:
+    - GIS
+    - FOSS4G
+    - webmap
+    - WMS
+    - WFS
+    - WCS
+    - OGC API
+    - FastCGI
+    kubeVersion: '>=1.23.0-0'
+    maintainers:
+    - email: carlos.mota@sgb.gov.br
+      name: Carlos Eduardo Mota
+    name: mapserver
+    sources:
+    - https://github.com/MapServer/MapServer
+    - https://github.com/nds-cprm/mapserver-oci
+    - https://github.com/nds-cprm/helm-charts
+    type: application
+    urls:
+    - https://github.com/nds-cprm/helm-charts/releases/download/mapserver-1.0.2/mapserver-1.0.2.tgz
+    version: 1.0.2
+  - apiVersion: v2
+    appVersion: 8.6.7
     created: "2026-12-19T13:57:15.207608787Z"
     dependencies:
     - name: common
@@ -2280,6 +2518,35 @@ entries:
     - https://github.com/nds-cprm/helm-charts/releases/download/mapserver-0.1.0/mapserver-0.1.0.tgz
     version: 0.1.0
   nginx:
+  - apiVersion: v2
+    appVersion: 1.30.9
+    created: "2026-12-19T21:39:46.183789375Z"
+    dependencies:
+    - name: common
+      repository: file://../common
+      version: ^2.0.0
+    description: nginx [engine x] is an HTTP and reverse proxy server, a mail proxy
+      server, and a generic TCP/UDP proxy server, originally written by Igor Sysoev.
+    digest: ef861217d9bc31e4871825d1e6c4bb35144be3f739706238e0f69b2ebda606b9
+    home: https://nginx.org/
+    icon: https://nginx.org/nginx.png
+    keywords:
+    - web server
+    - http
+    - proxy
+    - load balancing
+    kubeVersion: '>=1.23.0-0'
+    maintainers:
+    - email: carlos.mota@sgb.gov.br
+      name: Carlos Eduardo Mota
+    name: nginx
+    sources:
+    - https://github.com/nginx/nginx
+    - https://github.com/nginx/docker-nginx-unprivileged
+    type: application
+    urls:
+    - https://github.com/nds-cprm/helm-charts/releases/download/nginx-1.1.2/nginx-1.1.2.tgz
+    version: 1.1.2
   - apiVersion: v2
     appVersion: 1.30.9
     created: "2026-12-19T13:57:15.447189149Z"
@@ -2519,6 +2786,36 @@ entries:
   postgresql:
   - apiVersion: v2
     appVersion: "18.7"
+    created: "2026-12-19T21:39:46.326795365Z"
+    dependencies:
+    - name: common
+      repository: file://../common
+      version: ^2.0.0
+    description: 'PostgreSQL (imagem oficial; PostGIS opcional) para desenvolvimento
+      e testes. Uma instância, sem replicação, backup ou tuning: não use em produção.'
+    digest: 6431fb6c6b2956708b977ce4b1b10e5b12f75d17e7ab93e1cc30d5cc2659f02a
+    home: https://www.postgresql.org/
+    icon: https://www.postgresql.org/media/img/about/press/elephant.png
+    keywords:
+    - postgresql
+    - postgis
+    - database
+    - development
+    kubeVersion: '>=1.23.0-0'
+    maintainers:
+    - email: carlos.mota@sgb.gov.br
+      name: Carlos Eduardo Mota
+    name: postgresql
+    sources:
+    - https://github.com/docker-library/postgres
+    - https://github.com/postgis/docker-postgis
+    - https://github.com/nds-cprm/helm-charts
+    type: application
+    urls:
+    - https://github.com/nds-cprm/helm-charts/releases/download/postgresql-1.1.2/postgresql-1.1.2.tgz
+    version: 1.1.2
+  - apiVersion: v2
+    appVersion: "18.7"
     created: "2026-12-19T13:57:15.637563946Z"
     dependencies:
     - name: common
@@ -2610,6 +2907,35 @@ entries:
   sqlserver:
   - apiVersion: v2
     appVersion: 2022-CU28-GDR1-rhel-9.1
+    created: "2026-12-19T21:39:46.47149326Z"
+    dependencies:
+    - name: common
+      repository: file://../common
+      version: ^2.0.0
+    description: 'Microsoft SQL Server (imagem RHEL oficial) para desenvolvimento
+      e testes. Uma instância, edição Developer por padrão, sem alta disponibilidade
+      nem backup: não use em produção.'
+    digest: e076acf432aabdff1ff60f6bcbb150d39e405299cc4178ce819752abd556e95c
+    home: https://learn.microsoft.com/sql/linux/sql-server-linux-docker-container-deployment
+    keywords:
+    - sqlserver
+    - mssql
+    - database
+    - development
+    kubeVersion: '>=1.23.0-0'
+    maintainers:
+    - email: carlos.mota@sgb.gov.br
+      name: Carlos Eduardo Mota
+    name: sqlserver
+    sources:
+    - https://mcr.microsoft.com/artifact/mar/mssql/rhel/server
+    - https://github.com/nds-cprm/helm-charts
+    type: application
+    urls:
+    - https://github.com/nds-cprm/helm-charts/releases/download/sqlserver-1.0.2/sqlserver-1.0.2.tgz
+    version: 1.0.2
+  - apiVersion: v2
+    appVersion: 2022-CU28-GDR1-rhel-9.1
     created: "2026-12-19T13:57:15.856371138Z"
     dependencies:
     - name: common
@@ -2676,4 +3002,4 @@ entries:
     urls:
     - https://github.com/nds-cprm/helm-charts/releases/download/sqlserver-0.1.0/sqlserver-0.1.0.tgz
     version: 0.1.0
-generated: "2026-12-19T13:57:15.856692779Z"
+generated: "2026-12-19T21:39:46.471699552Z"
