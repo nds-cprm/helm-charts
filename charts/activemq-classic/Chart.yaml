@@ -1,6 +1,6 @@
 apiVersion: v2
 name: activemq-classic
-version: 1.0.2
+version: 1.0.3
 kubeVersion: ">=1.23.0-0"
 description: |-
   Apache ActiveMQ® Classic: broker de mensagens multiprotocolo (OpenWire/JMS,
@@ -21,7 +21,7 @@ maintainers:
     email: carlos.mota@sgb.gov.br
 dependencies:
   - name: common
-    version: "~2.0.0"
+    version: "^2.0.0"
     repository: file://../common
 icon: https://activemq.apache.org/assets/img/activemq_logo_black_small.png
 appVersion: "6.1.2"

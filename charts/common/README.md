@@ -6,11 +6,11 @@ Não gera recursos sozinha. Cada chart a declara como dependência:
 ```yaml
 dependencies:
   - name: common
-    version: "~2.0.0"
+    version: "^2.0.0"
     repository: file://../common
 ```
 
-A faixa `~2.0.0` aceita qualquer 2.0.x. Com a versão exata, uma correção da biblioteca (patch) quebraria o `helm dependency build` de todos os charts (o Helm confere a versão do chart local) e exigiria um bump em cada um.
+A faixa `^2.0.0` aceita qualquer 2.x (`>=2.0.0 <3.0.0`). Com a versão exata, ou com `~2.0.0` (só 2.0.x), uma versão nova da biblioteca quebraria o `helm dependency build` de todos os charts (o Helm confere a versão do chart local) e exigiria um bump em cada um. As versões 2.x só trazem mudanças aditivas (ver [Regras de evolução](#regras-de-evolução)), então a faixa é segura. Até a 2.0.1, os charts usavam `~2.0.0`; a 2.1.0 trocou a faixa em todos.
 
 ## Convenção de chamada
 
@@ -30,7 +30,7 @@ Todo helper aceita:
 | `common.names.name` | nome do chart ou `nameOverride` |
 | `common.names.fullname` | `<release>-<chart>[-<component>]`, respeita `fullnameOverride` |
 | `common.names.chart` | valor do label `helm.sh/chart` |
-| `common.names.serviceAccountName` | nome da ServiceAccount (`serviceAccount.create/name`) |
+| `common.names.serviceAccountName` | nome da ServiceAccount (`serviceAccount.create/name`); `name` aceita `tpl` (desde a 2.1.0) |
 | `common.labels.standard` | labels padrão do Helm |
 | `common.labels.version` | valor do label `app.kubernetes.io/version` (o `appVersion` ajustado às regras de label: `+` e caracteres inválidos viram `_`, até 63 caracteres) |
 | `common.labels.matchLabels` | labels de seleção (**imutáveis** em Deployment/StatefulSet) |
@@ -41,6 +41,7 @@ Todo helper aceita:
 | `common.pod.scheduling` | `nodeSelector`, `affinity`, `tolerations`, `topologySpreadConstraints`, `priorityClassName` |
 | `common.images.globalRegistry` | aplica `global.imageRegistry` a uma referência de imagem (string); usado por `common.images.image` e pelo busybox do `helm test` e do `waitFor` |
 | `common.tplvalues.render` | renderiza um value aplicando `tpl` |
+| `common.tplvalues.restricted` | renderiza uma string com `tpl` restrito: só referências a campos de `.Release`, `.Chart`, `.Values` e `.Capabilities`; funções e pipes são recusados (desde a 2.1.0) |
 | `common.securityContext.pod` | securityContext do pod: defaults `runAsNonRoot: true`, `seccompProfile: RuntimeDefault` e `fsGroupChangePolicy: OnRootMismatch`, combinados com `podSecurityContext` |
 | `common.securityContext.container` | securityContext do container: defaults `allowPrivilegeEscalation: false`, `capabilities.drop: [ALL]` e `readOnlyRootFilesystem: true`, combinados com `securityContext` |
 | `common.pod.writableVolumes` / `common.container.writableVolumeMounts` | `emptyDir` e montagens dos diretórios em que a imagem grava (parâmetro `dirs`), para o filesystem somente leitura; omite o diretório que `extraVolumeMounts` já monta. Ver [Diretórios graváveis](#diretórios-graváveis-filesystem-somente-leitura) |
@@ -86,6 +87,24 @@ Os helpers `extra*` retornam só os itens da lista, sem a chave, para que o char
 Todos os valores passam por `tpl`. Por exemplo, `secretRef: {name: "{{ .Release.Name }}-secrets"}` funciona.
 
 O mesmo vale para os recursos completos e para a persistência: anotações (Service, ServiceAccount, Ingress, PVC), `ingress.className`, `ingress.hosts`, `ingress.tls` (hosts e `secretName`), `persistence.existingClaim`, `persistence.storageClass` e `persistence.labels`. Sem `{{` no valor, a saída é igual à de um `toYaml` simples.
+
+### ServiceAccount do chart pai
+
+Com `serviceAccount.name` em `tpl` (desde a 2.1.0), um subchart usa a ServiceAccount criada pelo chart pai sem repetir o nome literal (que depende do release). No values do pai:
+
+```yaml
+serviceAccount:          # do chart pai
+  create: true
+  name: '{{ .Release.Name }}-app'
+nginx:                   # subchart
+  serviceAccount:
+    create: false
+    name: '{{ .Release.Name }}-app'
+```
+
+O `tpl` de `serviceAccount.name` é **restrito** (`common.tplvalues.restricted`): cada `{{ }}` só pode ser uma referência a campo, como `{{ .Release.Name }}`, `{{ .Release.Namespace }}` ou `{{ .Values.x.y }}` (com ou sem `{{-`/`-}}`). Funções e pipes (`lookup`, `include`, `tpl`, `printf`, `|`...) são recusados com mensagem. O nome escolhe a identidade do pod, e um `lookup` (direto, ou por um `include` de `common.secrets.value`) leria objetos do cluster, como Secrets, com as permissões de quem executa o Helm. O valor de um campo entra como texto e não é processado de novo.
+
+O `tpl` roda no contexto do subchart: `.Release` é o mesmo do pai, mas `.Values` e `.Chart` são os do subchart. Como os `define` são compartilhados entre o pai e os subcharts, todos os subcharts precisam embutir a `common` ≥ 2.1.0: um subchart com a 2.0.x pode sobrescrever o helper e usar o nome sem `tpl`.
 
 ### Herança entre componentes (`inherit`)
 

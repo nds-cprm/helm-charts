@@ -1,6 +1,6 @@
 apiVersion: v2
 name: mapproxy
-version: 1.0.2
+version: 1.0.3
 kubeVersion: ">=1.23.0-0"
 description: |-
   MapProxy (uWSGI) para cache e aceleração de serviços de mapas (WMS, WMTS, TMS). A imagem fala
@@ -28,5 +28,5 @@ icon: https://www.mapproxy.org/img/mapproxy-logo.png
 appVersion: "8.1.1"
 dependencies:
   - name: common
-    version: "~2.0.0"
+    version: "^2.0.0"
     repository: file://../common

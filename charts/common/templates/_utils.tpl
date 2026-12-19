@@ -13,6 +13,32 @@ Uso: {{ include "common.tplvalues.render" (dict "value" .Values.affinity "contex
 {{- end }}
 
 {{/*
+Renderiza uma string com "tpl" restrito: cada {{ }} só pode ser uma
+referência a campo de .Release, .Chart, .Values ou .Capabilities, como
+{{ .Release.Name }} ou {{- .Values.app.name -}}. Funções e pipes (lookup,
+include, tpl, printf, "|"...) são recusados: um value não consegue ler objetos
+do cluster (lookup), nem diretamente nem por um helper que o use (include de
+common.secrets.value). O valor do campo entra como texto e não é processado de
+novo. Sem "{{", devolve o valor sem mudança.
+Parâmetros (dict): value, context (contexto raiz), path (nome do value, para a
+mensagem de erro).
+  {{ include "common.tplvalues.restricted" (dict "value" $sa.name "context" $root "path" "serviceAccount.name") }}
+*/}}
+{{- define "common.tplvalues.restricted" -}}
+{{- $value := toString (.value | default "") }}
+{{- if contains "{{" $value }}
+{{- $field := `\{\{-?\s*\.(Release|Chart|Values|Capabilities)(\.[A-Za-z0-9_]+)+\s*-?\}\}` }}
+{{- $rest := regexReplaceAll $field $value "" }}
+{{- if or (contains "{{" $rest) (contains "}}" $rest) }}
+{{- fail (printf "%s: só aceita referências a campos, como {{ .Release.Name }} ou {{ .Values.x }}; funções e pipes (lookup, include, printf, |...) não são permitidos (recebido: %q)" .path $value) }}
+{{- end }}
+{{- tpl $value .context }}
+{{- else }}
+{{- $value }}
+{{- end }}
+{{- end }}
+
+{{/*
 Imagem do container: [registry/]repository(:tag|@digest).
 A tag padrão é o appVersion do chart. global.imageRegistry, se definido,
 substitui o registry (ver common.images.globalRegistry).

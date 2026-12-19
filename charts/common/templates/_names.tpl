@@ -76,13 +76,18 @@ Nome e versão do chart, para o label helm.sh/chart.
 {{/*
 Nome da ServiceAccount (values: serviceAccount.create / serviceAccount.name).
 A ServiceAccount é única por release, por isso usa sempre os values da raiz.
+serviceAccount.name aceita tpl restrito (desde a 2.1.0), para um subchart usar
+a ServiceAccount do chart pai: name: '{{ .Release.Name }}-app'. Só
+referências a campos (ver common.tplvalues.restricted). Sem "{{", a saída é a
+mesma de antes.
 */}}
 {{- define "common.names.serviceAccountName" -}}
 {{- $root := . }}{{- if hasKey . "context" }}{{- $root = .context }}{{- end -}}
 {{- $sa := $root.Values.serviceAccount | default dict }}
+{{- $name := include "common.tplvalues.restricted" (dict "value" $sa.name "context" $root "path" "serviceAccount.name") }}
 {{- if $sa.create }}
-{{- default (include "common.names.fullname" $root) $sa.name }}
+{{- default (include "common.names.fullname" $root) $name }}
 {{- else }}
-{{- default "default" $sa.name }}
+{{- default "default" $name }}
 {{- end }}
 {{- end }}
