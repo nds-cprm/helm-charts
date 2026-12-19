@@ -1,0 +1,3 @@
+{{- if .Values.cluster.enabled }}
+{{- include "common.pdb" (dict "context" $ "component" "slave" "values" .Values.slave) }}
+{{- end }}

@@ -1,11 +1,21 @@
-# Default values for geoserver.
-# This is a YAML-formatted file.
-# Declare variables to be passed into your templates.
+# Values padrão do chart geoserver (2.x). Ver o README.
+
+global:
+  # Registry de todas as imagens montadas pela common (geoserver, busybox do
+  # helm test, nginx e activemq), por exemplo um mirror.
+  imageRegistry: ""
+  # Segredos de pull somados aos do chart.
+  imagePullSecrets: []
+  # Adaptação do securityContext ao OpenShift/OKD: auto, force ou disabled.
+  # openshift:
+  #   adaptSecurityContext: auto
 
 image:
-  repository: ndscprm/geoserver
+  # Imagem não-root (USER 1000:0) de nds-cprm/geoserver-oci.
+  repository: docker.io/ndscprm/geoserver
   pullPolicy: IfNotPresent
-  # Overrides the image tag whose default is the chart appVersion.
+  # Padrão: <appVersion>-java17 (2.28.6-java17). Sempre entre aspas. As tags
+  # com data (2.28.6-java17-AAAAMMDD-HHmmss) fixam um build.
   tag: ""
 
 imagePullSecrets: []
@@ -13,203 +23,225 @@ nameOverride: ""
 fullnameOverride: ""
 
 serviceAccount:
-  # Specifies whether a service account should be created
   create: true
-  # Annotations to add to the service account
   annotations: {}
-  # The name of the service account to use.
-  # If not set and create is true, a name is generated using the fullname template
+  # Sem nome: <fullname>.
   name: ""
 
+# Token da ServiceAccount no pod (o GeoServer não usa a API do Kubernetes).
+automountServiceAccountToken: false
+
+# Porta do Tomcat na imagem.
+containerPort: 8080
+
+# Ingress com um host: o caminho do master e, com cluster.enabled, o dos
+# slaves. A URL também vira o PROXY_BASE_URL dos componentes e entra na
+# whitelist de CSRF. Com o nginx (nginx.enabled), use o Ingress do nginx.
 ingress:
   enabled: false
+  # IngressClass (no OpenShift/OKD: openshift-default).
   className: ""
   annotations: {}
-    # kubernetes.io/ingress.class: nginx
-    # kubernetes.io/tls-acme: "true"
-  host: 
+    # nginx.ingress.kubernetes.io/proxy-body-size: 100m
+  host:
+    # Host do Ingress (aceita tpl).
     name: geoserver.minikube.local
+    # Secret TLS do host; vazio: sem TLS (URLs com http).
     tlsSecretName: ""
 
-# Add support for initContainers
+# Extras dos pods. Os da raiz valem para o master e para os slaves, antes dos
+# de cada componente (master.* e slave.*).
+# Variáveis extras (lista no formato do Kubernetes).
+extraEnv: []
+# - name: TZ
+#   value: America/Sao_Paulo
+extraEnvFrom: []
+# - secretRef:
+#     name: geoserver-extra
+# Init containers (o nome do value é initContainers, como na 1.x).
 initContainers: []
-
-# extra hosts for container's /etc/hosts
+# Sidecars.
+extraContainers: []
+# Entradas do /etc/hosts.
 extraHosts: []
-  # - ip: 127.0.0.1
-  #   hostnames:
-  #     - localhost.localdomain
-  #     - localhost
-
-# Additional volumes on the output Deployment definition.
+# - ip: 10.0.0.10
+#   hostnames:
+#     - banco.exemplo.local
 extraVolumes: []
-# - name: foo
-#   secret:
-#     secretName: mysecret
-#     optional: false
-
-# Additional volumeMounts on the output Deployment definition.
+# - name: fontes
+#   configMap:
+#     name: geoserver-fontes
 extraVolumeMounts: []
-# - name: foo
-#   mountPath: "/etc/foo"
+# - name: fontes
+#   mountPath: /usr/local/share/fonts/extra
 #   readOnly: true
 
-# Storage
-pvc:
+# Volumes do GeoServer.
+persistence:
+  # Diretório de dados (configuração, estilos, catálogo). Sem PVC, fica num
+  # emptyDir e se perde quando o pod é recriado. Com cluster.enabled, o PVC é
+  # sempre criado: os slaves copiam o diretório do master no início.
   data:
-    enabled: false   # Ignored when cluster.enabled=true
-    keep: false
+    enabled: false
+    existingClaim: ""
+    # "" usa a StorageClass padrão; "-" grava storageClassName: "" (sem
+    # classe, para PVs criados à mão; o equivalente da 1.x com className "").
+    storageClass: ""
+    # Os slaves montam o volume somente leitura, às vezes em outros nós:
+    # ReadOnlyMany (ou ReadWriteMany) com cluster.
+    accessModes:
+      - ReadWriteOnce
+      - ReadOnlyMany
+    size: 5Gi
     volumeName: ""
+    annotations: {}
+    labels: {}
+    # Mantém o PVC no helm uninstall.
+    keep: false
     mountPath: /srv/geoserver/data
-    storage: 
-      className: ""
-      size: 5Gi
-      accessModes:
-        - ReadWriteOnce
-        - ReadOnlyMany
+    # Opções do emptyDir sem PVC.
+    emptyDir: {}
+  # Cache do GeoWebCache (GEOWEBCACHE_CACHE_DIR). Sem PVC, o GeoWebCache usa
+  # o diretório de dados. Com cluster.enabled, o PVC é sempre criado e montado
+  # em todos os pods.
   cache:
-    enabled: false   # Ignored when cluster.enabled=true
-    keep: false
+    enabled: false
+    existingClaim: ""
+    storageClass: ""
+    accessModes:
+      - ReadWriteMany
+    size: 5Gi
     volumeName: ""
+    annotations: {}
+    labels: {}
+    keep: false
     mountPath: /srv/geoserver/cache
-    storage: 
-      className: ""
-      size: 5Gi
-      accessModes:
-        - ReadWriteMany
 
-# Geoserver Cluster
+# JMS Cluster: o master (administração) publica as mudanças do catálogo num
+# tópico do ActiveMQ (subchart activemq) e os slaves (público) as aplicam.
 cluster:
   enabled: false
-  readOnly: false   # enabled/disabled
+  # Slaves somente leitura (a API REST e a interface não gravam).
+  readOnly: false
   durable: false
-  embeddedBroker: false # enabled/disabled
+  # Broker embutido no GeoServer em vez do ActiveMQ do subchart.
+  embeddedBroker: false
+  # Broker externo; vazio usa o ActiveMQ do subchart.
   brokerURL: ""
+  # Init container que espera a porta do broker antes de iniciar o GeoServer
+  # (com o subchart ou brokerURL tcp://, nio:// ou ssl://host:porta). Sem
+  # ele, um pod que sobe antes do broker fica sem replicação até ser recriado.
+  # ConfigMaps existentes com o cluster.properties de cada componente (chave
+  # cluster.properties; outros arquivos, como broker.xml, também são copiados).
+  # Vazio: o chart gera <fullname>-master-cluster e <fullname>-slave-cluster
+  # a partir dos values acima. Aceitam tpl.
+  existingConfigMap:
+    master: ""
+    slave: ""
+  waitForBroker:
+    enabled: true
+    # Segundos; 0 espera indefinidamente.
+    timeout: 300
 
-# Geoserver Specific
+# Master: administração (interface e API REST). Uma réplica.
 master:
+  # 0 ou 1: o master grava o diretório de dados.
   replicaCount: 1
+  # Vazio: Recreate com o PVC de dados, senão o RollingUpdate do Kubernetes.
+  strategy: {}
+  terminationGracePeriodSeconds: 30
 
   podAnnotations: {}
+  podLabels: {}
 
+  # Os defaults não-root vêm da common (runAsNonRoot, sem escalada de
+  # privilégio, capabilities removidas, seccomp RuntimeDefault, rootfs
+  # somente leitura). A imagem roda como 1000:0 e com UID arbitrário.
   podSecurityContext: {}
-    # fsGroup: 10000
-
+    # fsGroup: 0
   securityContext: {}
-    # capabilities:
-    #   drop:
-    #   - ALL
-    # readOnlyRootFilesystem: true
-    # runAsNonRoot: true
-    # runAsUser: 10000
 
   service:
     type: ClusterIP
     port: 8080
+    annotations: {}
 
+  # O heap padrão da imagem é -Xms2G -Xmx4G (JAVA_OPTS): ajuste os dois
+  # juntos (config.jvm.JAVA_OPTS).
   resources: {}
-    # We usually recommend not to specify default resources and to leave this as a conscious
-    # choice for the user. This also increases chances charts run on environments with little
-    # resources, such as Minikube. If you do want to specify resources, uncomment the following
-    # lines, adjust them as necessary, and remove the curly braces after 'resources:'.
-    # limits:
-    #   cpu: 100m
-    #   memory: 128Mi
     # requests:
-    #   cpu: 100m
-    #   memory: 128Mi
+    #   cpu: 500m
+    #   memory: 3Gi
+    # limits:
+    #   memory: 5Gi
 
-  autoscaling:
-    enabled: false
-    minReplicas: 1
-    maxReplicas: 3
-    targetCPUUtilizationPercentage: 80
-    # targetMemoryUtilizationPercentage: 80
+  # Probes padrão: <contexto>/index.html na porta http (ver o README).
+  # Os valores aqui são combinados com o padrão; enabled: false desliga.
+  livenessProbe: {}
+  readinessProbe: {}
+  startupProbe: {}
 
-  # Add support for initContainers
+  # Extras só do master (somados aos da raiz).
+  extraEnv: []
+  extraEnvFrom: []
   initContainers: []
-
-  # extra hosts for container's /etc/hosts
+  extraContainers: []
   extraHosts: []
-    # - ip: 127.0.0.1
-    #   hostnames:
-    #     - localhost.localdomain
-    #     - localhost
-
-  # Additional volumes on the output Deployment definition.
   extraVolumes: []
-  # - name: foo
-  #   secret:
-  #     secretName: mysecret
-  #     optional: false
-
-  # Additional volumeMounts on the output Deployment definition.
   extraVolumeMounts: []
-  # - name: foo
-  #   mountPath: "/etc/foo"
-  #   readOnly: true
 
   nodeSelector: {}
-
   tolerations: []
-
   affinity: {}
+  topologySpreadConstraints: []
+  priorityClassName: ""
 
   config:
+    # Vazio: /geoserver sem cluster, /geoserver-admin com cluster.
     contextPath: ""
     jvm:
       JAVA_OPTS: ""
       CATALINA_OPTS: ""
       GEOSERVER_OPTS: ""
+    # Vazio: a URL do Ingress do chart (com ingress.enabled).
     proxyBaseURL: ""
     console:
       disabled: false
     cors:
       allowedOrigins: []
-    csrf: 
+    csrf:
       disabled: false
       whitelist: []
-    marlinRenderer: 
+    marlinRenderer:
       disabled: false
     appSchema:
-      propertiesFile: "" 
-    cluster:
-      connection:
-        enabled: false
-        retry: 10
-        maxWait: 500 
+      propertiesFile: ""
 
+# Slaves: atendem o público (só com cluster.enabled). StatefulSet.
 slave:
   replicaCount: 1
+  terminationGracePeriodSeconds: 30
 
   podAnnotations: {}
-
+  podLabels: {}
   podSecurityContext: {}
-    # fsGroup: 10000
-
   securityContext: {}
-    # capabilities:
-    #   drop:
-    #   - ALL
-    # readOnlyRootFilesystem: true
-    # runAsNonRoot: true
-    # runAsUser: 10000
 
   service:
     type: ClusterIP
     port: 8080
+    annotations: {}
 
   resources: {}
-    # We usually recommend not to specify default resources and to leave this as a conscious
-    # choice for the user. This also increases chances charts run on environments with little
-    # resources, such as Minikube. If you do want to specify resources, uncomment the following
-    # lines, adjust them as necessary, and remove the curly braces after 'resources:'.
-    # limits:
-    #   cpu: 100m
-    #   memory: 128Mi
-    # requests:
-    #   cpu: 100m
-    #   memory: 128Mi
+
+  # Diretório de dados local de cada slave (emptyDir), preenchido com a cópia
+  # do diretório do master no início do pod.
+  dataEmptyDir:
+    sizeLimit: 1Gi
+
+  livenessProbe: {}
+  readinessProbe: {}
+  startupProbe: {}
 
   autoscaling:
     enabled: false
@@ -218,36 +250,28 @@ slave:
     targetCPUUtilizationPercentage: 80
     # targetMemoryUtilizationPercentage: 80
 
-  # Add support for initContainers
+  # PodDisruptionBudget dos slaves.
+  pdb:
+    enabled: false
+    # minAvailable: 1
+    # maxUnavailable: 1
+
+  extraEnv: []
+  extraEnvFrom: []
   initContainers: []
-
-  # extra hosts for container's /etc/hosts
+  extraContainers: []
   extraHosts: []
-    # - ip: 127.0.0.1
-    #   hostnames:
-    #     - localhost.localdomain
-    #     - localhost
-
-  # Additional volumes.
   extraVolumes: []
-  # - name: foo
-  #   secret:
-  #     secretName: mysecret
-  #     optional: false
-
-  # Additional volumeMounts.
   extraVolumeMounts: []
-  # - name: foo
-  #   mountPath: "/etc/foo"
-  #   readOnly: true
 
   nodeSelector: {}
-
   tolerations: []
-
   affinity: {}
+  topologySpreadConstraints: []
+  priorityClassName: ""
 
   config:
+    # Vazio: /geoserver.
     contextPath: ""
     jvm:
       JAVA_OPTS: ""
@@ -258,41 +282,50 @@ slave:
       disabled: true
     cors:
       allowedOrigins: []
-    csrf: 
+    csrf:
       disabled: false
       whitelist: []
-    marlinRenderer: 
+    marlinRenderer:
       disabled: false
     appSchema:
-      propertiesFile: "" 
+      propertiesFile: ""
     cluster:
       connection:
         enabled: true
         retry: 10
-        maxWait: 500 
+        maxWait: 500
 
-# Dependencies
-activemq:
-  ingress:
-    enabled: true
-    hosts:
-      - host: activemq.minikube.local
-        paths:
-          - path: /
-            pathType: ImplementationSpecific
-    tls: []
-    #  - secretName: chart-example-tls
-    #    hosts:
-    #      - chart-example.local
+# Subchart activemq-classic (broker do JMS Cluster), instalado com
+# cluster.enabled. Ver o README do activemq-classic: o console web tem senha
+# gerada (Secret <release>-activemq); o OpenWire (61616) não tem autenticação.
+activemq: {}
+  # ingress:
+  #   enabled: true
+  #   hosts:
+  #     - host: activemq.minikube.local
+  #       paths:
+  #         - path: /
 
+# Subchart nginx: página inicial, master e slaves num host só, com a API REST
+# dos slaves bloqueada. O chart cria o ConfigMap <release>-geoserver-nginx
+# (default.conf e index.html), montado pelos extraVolumes abaixo; mantenha-os
+# ao configurar o nginx.
 nginx:
   enabled: false
-  overrides:
-    default:
-      enabled: true
-      name: geoservicos-inde-nginx-config
-      type: configMap
-    html:
-      enabled: true
-      name: geoservicos-inde-nginx-html
-      type: configMap
+  extraVolumes:
+    - name: geoserver-nginx
+      configMap:
+        name: '{{ .Release.Name }}-geoserver-nginx'
+  extraVolumeMounts:
+    - name: geoserver-nginx
+      mountPath: /etc/nginx/conf.d/default.conf
+      subPath: default.conf
+      readOnly: true
+    - name: geoserver-nginx
+      mountPath: /usr/share/nginx/html/index.html
+      subPath: index.html
+      readOnly: true
+  # ingress:
+  #   enabled: true
+  #   hosts:
+  #     - host: geoserver.minikube.local

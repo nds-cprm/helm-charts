@@ -1,0 +1,182 @@
+# Exercita todos os recursos opcionais (ct e kubeconform).
+global:
+  imagePullSecrets:
+    - regcred-global
+
+imagePullSecrets:
+  - name: regcred
+
+serviceAccount:
+  create: true
+  annotations:
+    exemplo.io/release: "{{ .Release.Name }}"
+
+ingress:
+  enabled: true
+  className: nginx
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-body-size: 100m
+  host:
+    name: geoserver.minikube.local
+    tlsSecretName: geoserver-tls
+
+extraEnv:
+  - name: TZ
+    value: America/Sao_Paulo
+extraEnvFrom:
+  - configMapRef:
+      name: geoserver-extra
+      optional: true
+extraHosts:
+  - ip: 10.0.0.10
+    hostnames:
+      - banco.exemplo.local
+extraVolumes:
+  - name: fontes
+    emptyDir: {}
+  # substitui o emptyDir padrão de /tmp (ver "Filesystem somente leitura")
+  - name: tmp-memoria
+    emptyDir:
+      medium: Memory
+      sizeLimit: 256Mi
+extraVolumeMounts:
+  - name: fontes
+    mountPath: /usr/local/share/fonts/extra
+    readOnly: true
+  - name: tmp-memoria
+    mountPath: /tmp
+
+persistence:
+  data:
+    storageClass: standard
+    size: 2Gi
+    keep: true
+    labels:
+      exemplo.io/release: "{{ .Release.Name }}"
+  cache:
+    storageClass: "-"
+    size: 3Gi
+    annotations:
+      exemplo.io/backup: "false"
+
+cluster:
+  enabled: true
+  readOnly: true
+  durable: true
+  # master com o ConfigMap gerado pelo chart; slaves com um ConfigMap existente
+  existingConfigMap:
+    slave: '{{ .Release.Name }}-cluster-slave'
+
+master:
+  strategy:
+    type: Recreate
+  terminationGracePeriodSeconds: 60
+  podAnnotations:
+    exemplo.io/release: "{{ .Release.Name }}"
+  podLabels:
+    exemplo.io/papel: administracao
+  podSecurityContext:
+    fsGroup: 0
+  service:
+    port: 80
+  resources:
+    requests:
+      cpu: 250m
+      memory: 2Gi
+    limits:
+      memory: 3Gi
+  startupProbe:
+    failureThreshold: 90
+  initContainers:
+    - name: init-master
+      image: docker.io/library/busybox:1.38
+      command: ["sh", "-c", "echo master"]
+      securityContext:
+        runAsUser: 65534
+  extraContainers:
+    - name: sidecar
+      image: docker.io/library/busybox:1.38
+      command: ["sh", "-c", "sleep infinity"]
+      securityContext:
+        runAsUser: 65534
+  nodeSelector:
+    kubernetes.io/os: linux
+  tolerations:
+    - key: geo
+      operator: Exists
+      effect: NoSchedule
+  priorityClassName: ""
+  config:
+    contextPath: /geoserver-admin
+    jvm:
+      JAVA_OPTS: "-server -Djava.awt.headless=true -Xms1G -Xmx2G"
+      GEOSERVER_OPTS: "-Dorg.geotools.referencing.forceXY=true"
+    cors:
+      allowedOrigins:
+        - https://geoportal.exemplo.gov.br
+    csrf:
+      whitelist:
+        - geoportal.exemplo.gov.br
+
+slave:
+  replicaCount: 2
+  service:
+    port: 80
+  resources:
+    requests:
+      cpu: 250m
+      memory: 2Gi
+  dataEmptyDir:
+    sizeLimit: 2Gi
+  readinessProbe:
+    periodSeconds: 15
+  livenessProbe:
+    tcpSocket:
+      port: http
+  autoscaling:
+    enabled: true
+    minReplicas: 2
+    maxReplicas: 4
+    targetCPUUtilizationPercentage: 75
+    targetMemoryUtilizationPercentage: 85
+  pdb:
+    enabled: true
+    minAvailable: 1
+  extraVolumeMounts:
+    - name: fontes
+      mountPath: /usr/local/share/fonts/slave
+      readOnly: true
+  affinity:
+    podAntiAffinity:
+      preferredDuringSchedulingIgnoredDuringExecution:
+        - weight: 100
+          podAffinityTerm:
+            topologyKey: kubernetes.io/hostname
+            labelSelector:
+              matchLabels:
+                app.kubernetes.io/component: slave
+  topologySpreadConstraints:
+    - maxSkew: 1
+      topologyKey: kubernetes.io/hostname
+      whenUnsatisfiable: ScheduleAnyway
+      labelSelector:
+        matchLabels:
+          app.kubernetes.io/component: slave
+  config:
+    contextPath: /geoserver
+    cluster:
+      connection:
+        retry: 20
+        maxWait: 1000
+
+activemq:
+  persistence:
+    size: 1Gi
+
+nginx:
+  enabled: true
+  ingress:
+    enabled: true
+    className: nginx
+    hosts:
+      - host: mapas.minikube.local

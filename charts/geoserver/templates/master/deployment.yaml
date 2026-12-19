@@ -1,94 +1,115 @@
-{{- $pvcDataEnabled := or .Values.pvc.data.enabled .Values.cluster.enabled -}}
-{{- $pvcCacheEnabled := or .Values.pvc.cache.enabled .Values.cluster.enabled -}}
+{{- include "geoserver.validate" . }}
+{{- $m := dict "context" $ "component" "master" "values" .Values.master "inherit" true }}
+{{- $v := .Values.master }}
+{{- $data := include "geoserver.persistence.data" . | fromYaml }}
+{{- $cache := include "geoserver.persistence.cache" . | fromYaml }}
+{{- /* Filesystem da imagem somente leitura (padrão da common): ver geoserver.writableDirs */}}
+{{- $rw := dict "context" $ "component" "master" "values" $v "inherit" true "dirs" (include "geoserver.writableDirs" .) }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: {{ include "geoserver.master.fullname" . }}
   labels:
-    {{- include "geoserver.master.labels" . | nindent 4 }}
+    {{- include "common.labels.standard" $m | nindent 4 }}
 spec:
-  {{- if not .Values.master.autoscaling.enabled }}
-  replicas: {{ .Values.master.replicaCount }}
+  # Uma réplica (ou zero): o master grava o diretório de dados. Para escalar,
+  # use os slaves (cluster.enabled).
+  replicas: {{ $v.replicaCount }}
+  {{- with $v.strategy }}
+  strategy:
+    {{- toYaml . | nindent 4 }}
+  {{- else }}
+  {{- if $data.enabled }}
+  # Com o PVC de dados (ReadWriteOnce), o pod novo só sobe depois que o
+  # antigo sai: o volume não monta em dois nós, e dois GeoServers não podem
+  # gravar o mesmo diretório de dados.
+  strategy:
+    type: Recreate
+  {{- end }}
   {{- end }}
   selector:
     matchLabels:
-      {{- include "geoserver.master.selectorLabels" . | nindent 6 }}
+      {{- include "common.labels.matchLabels" $m | nindent 6 }}
   template:
     metadata:
       annotations:
-        rollme: {{ randAlphaNum 5 | quote }}
-        {{- with .Values.master.podAnnotations }}
-        {{- toYaml . | nindent 8 }}
+        {{- include "common.annotations.checksum" (dict "context" $ "files" (list "master/configmap.yaml" "master/cluster-configmap.yaml")) | nindent 8 }}
+        {{- with $v.podAnnotations }}
+        {{- include "common.tplvalues.render" (dict "value" . "context" $) | nindent 8 }}
         {{- end }}
       labels:
-        {{- include "geoserver.master.selectorLabels" . | nindent 8 }}
+        {{- include "common.labels.pod" $m | nindent 8 }}
     spec:
-      {{- with .Values.imagePullSecrets }}
-      imagePullSecrets:
-        {{- toYaml . | nindent 8 }}
+      {{- with (include "common.pod.imagePullSecrets" $m) }}
+      {{- . | nindent 6 }}
       {{- end }}
-      serviceAccountName: {{ include "geoserver.serviceAccountName" . }}
+      serviceAccountName: {{ include "common.names.serviceAccountName" . }}
+      {{ include "common.pod.automountServiceAccountToken" $m }}
       securityContext:
-        {{- toYaml .Values.master.podSecurityContext | nindent 8 }}
-      {{- $extraInitContainers := concat .Values.initContainers .Values.master.initContainers }}
-      {{- if $extraInitContainers }}
-      initContainers:
-        {{- $extraInitContainers | uniq | toYaml | nindent 8 }}
-      {{- end }}
-      {{- $dataVolume := ternary (list (dict "name" "data" "persistentVolumeClaim" (dict "claimName" (include "geoserver.pvc.data.name" .)))) list $pvcDataEnabled }}
-      {{- $cacheVolume := ternary (list (dict "name" "cache" "persistentVolumeClaim" (dict "claimName" (include "geoserver.pvc.cache.name" .)))) list $pvcCacheEnabled }}
-      {{- $extraVolumes := concat .Values.extraVolumes .Values.master.extraVolumes $dataVolume $cacheVolume }}
-      {{- if $extraVolumes }}
+        {{- include "common.securityContext.pod" $m | nindent 8 }}
+      terminationGracePeriodSeconds: {{ $v.terminationGracePeriodSeconds }}
       volumes:
-        {{- $extraVolumes | uniq | toYaml | nindent 8 }}
-      {{- end }}      
-      {{- $extraHosts := concat .Values.extraHosts .Values.master.extraHosts }}
-      {{- if $extraHosts }}
-      hostAliases:
-        {{- $extraHosts | uniq | toYaml | nindent 8 }}
+        {{- include "common.pvc.volume" (dict "context" $ "name" "data" "nameSuffix" "data" "persistence" $data) | nindent 8 }}
+        {{- if $cache.enabled }}
+        {{- include "common.pvc.volume" (dict "context" $ "name" "cache" "nameSuffix" "cache" "persistence" $cache) | nindent 8 }}
+        {{- end }}
+        {{- include "common.pod.writableVolumes" $rw | nindent 8 }}
+        {{- with (include "geoserver.cluster.volume" (dict "context" $ "component" "master")) }}
+        {{- . | nindent 8 }}
+        {{- end }}
+        {{- with (include "common.pod.extraVolumes" $m) }}
+        {{- . | nindent 8 }}
+        {{- end }}
+      {{- with (include "common.pod.hostAliases" $m) }}
+      {{- . | nindent 6 }}
+      {{- end }}
+      {{- $init := list (include "geoserver.cluster.waitForBroker" .) (include "common.pod.extraInitContainers" (merge (dict "valuesKey" "initContainers") $m)) }}
+      {{- with (without $init "" | join "\n") }}
+      initContainers:
+        {{- . | nindent 8 }}
       {{- end }}
       containers:
         - name: {{ .Chart.Name }}
           securityContext:
-            {{- toYaml .Values.master.securityContext | nindent 12 }}
-          image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
+            {{- include "common.securityContext.container" $m | nindent 12 }}
+          image: {{ include "geoserver.image" . | quote }}
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           ports:
-            - name: tcp-{{ .Values.master.service.port }}
-              containerPort: {{ .Values.master.service.port }}
+            - name: http
+              containerPort: {{ .Values.containerPort }}
               protocol: TCP
           envFrom:
             - configMapRef:
                 name: {{ include "geoserver.master.fullname" . }}
-          {{- $dataVolumeMount := ternary ( list (dict "name" "data" "mountPath" .Values.pvc.data.mountPath)) list $pvcDataEnabled }}
-          {{- $cacheVolumeMount := ternary ( list (dict "name" "cache" "mountPath" .Values.pvc.cache.mountPath)) list $pvcCacheEnabled }}
-          {{- $extraVolumeMounts := concat .Values.extraVolumeMounts .Values.master.extraVolumeMounts $dataVolumeMount $cacheVolumeMount }}
-          {{- if $extraVolumeMounts }}
-          volumeMounts:
-            {{- $extraVolumeMounts | uniq | toYaml | nindent 12 }}
+            {{- with (include "common.container.extraEnvFrom" $m) }}
+            {{- . | nindent 12 }}
+            {{- end }}
+          {{- with (include "common.container.extraEnv" $m) }}
+          env:
+            {{- . | nindent 12 }}
           {{- end }}
-          livenessProbe:
-            exec:
-              command: 
-                - curl 
-                - "-fs" 
-                - http://localhost:{{ .Values.master.service.port }}{{ include "geoserver.master.contextPath" . }}
-            initialDelaySeconds: 60
-            timeoutSeconds: 1
-            periodSeconds: 30
-            successThreshold: 1
-            failureThreshold: 3
+          volumeMounts:
+            - name: data
+              mountPath: {{ .Values.persistence.data.mountPath }}
+            {{- if $cache.enabled }}
+            - name: cache
+              mountPath: {{ .Values.persistence.cache.mountPath }}
+            {{- end }}
+            {{- include "common.container.writableVolumeMounts" $rw | nindent 12 }}
+            {{- with (include "geoserver.cluster.volumeMount" (dict "context" $ "component" "master")) }}
+            {{- . | nindent 12 }}
+            {{- end }}
+            {{- with (include "common.container.extraVolumeMounts" $m) }}
+            {{- . | nindent 12 }}
+            {{- end }}
+          {{- include "common.container.probes" (dict "context" $ "values" $v "defaults" (include "geoserver.probes.defaults" (dict "context" $ "component" "master"))) | nindent 10 }}
+          {{- with $v.resources }}
           resources:
-            {{- toYaml .Values.master.resources | nindent 12 }}
-      {{- with .Values.master.nodeSelector }}
-      nodeSelector:
-        {{- toYaml . | nindent 8 }}
-      {{- end }}
-      {{- with .Values.master.affinity }}
-      affinity:
-        {{- toYaml . | nindent 8 }}
-      {{- end }}
-      {{- with .Values.master.tolerations }}
-      tolerations:
-        {{- toYaml . | nindent 8 }}
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+        {{- with (include "common.pod.extraContainers" $m) }}
+        {{- . | nindent 8 }}
+        {{- end }}
+      {{- with (include "common.pod.scheduling" $m) }}
+      {{- . | nindent 6 }}
       {{- end }}

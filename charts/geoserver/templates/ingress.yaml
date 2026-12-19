@@ -1,74 +1,18 @@
-{{- if .Values.ingress.enabled -}}
-{{- $masterFullName := include "geoserver.master.fullname" . -}}
-{{- $masterContextPath := include "geoserver.master.contextPath" . -}}
-{{- $masterSvcPort := .Values.master.service.port -}}
-{{- $slaveFullName := include "geoserver.slave.fullname" . -}}
-{{- $slaveContextPath := include "geoserver.slave.contextPath" . -}}
-{{- $slaveSvcPort := .Values.slave.service.port -}}
-
-{{- if and .Values.ingress.className (not (semverCompare ">=1.18-0" .Capabilities.KubeVersion.GitVersion)) }}
-  {{- if not (hasKey .Values.ingress.annotations "kubernetes.io/ingress.class") }}
-  {{- $_ := set .Values.ingress.annotations "kubernetes.io/ingress.class" .Values.ingress.className}}
-  {{- end }}
+{{- /*
+Um host, com o caminho do master e, com cluster.enabled, o dos slaves. Os
+caminhos vêm dos contextos (master.config.contextPath e
+slave.config.contextPath).
+*/}}
+{{- if .Values.ingress.enabled }}
+{{- $host := required "ingress.host.name: informe o host do Ingress" .Values.ingress.host.name }}
+{{- $paths := list (dict "path" (include "geoserver.master.contextPath" .) "serviceName" (include "geoserver.master.fullname" .) "servicePort" .Values.master.service.port) }}
+{{- if .Values.cluster.enabled }}
+{{- $paths = append $paths (dict "path" (include "geoserver.slave.contextPath" .) "serviceName" (include "geoserver.slave.fullname" .) "servicePort" .Values.slave.service.port) }}
 {{- end }}
-{{- if semverCompare ">=1.19-0" .Capabilities.KubeVersion.GitVersion -}}
-apiVersion: networking.k8s.io/v1
-{{- else if semverCompare ">=1.14-0" .Capabilities.KubeVersion.GitVersion -}}
-apiVersion: networking.k8s.io/v1beta1
-{{- else -}}
-apiVersion: extensions/v1beta1
+{{- $tls := list }}
+{{- with .Values.ingress.host.tlsSecretName }}
+{{- $tls = list (dict "secretName" . "hosts" (list $host)) }}
 {{- end }}
-kind: Ingress
-metadata:
-  name: {{ include "geoserver.fullname" . }}
-  labels:
-    {{- include "geoserver.labels" . | nindent 4 }}
-  {{- with .Values.ingress.annotations }}
-  annotations:
-    {{- toYaml . | nindent 4 }}
-  {{- end }}
-spec:
-  {{- if and .Values.ingress.className (semverCompare ">=1.18-0" .Capabilities.KubeVersion.GitVersion) }}
-  ingressClassName: {{ .Values.ingress.className }}
-  {{- end }}
-  {{- with .Values.ingress.host }}
-  {{- if .tlsSecretName }}
-  tls:
-    - hosts:
-        - {{ .name | quote }}
-      secretName: {{ .tlsSecretName }}
-  {{- end }}
-  rules:
-    - host: {{ .name | quote }}
-      http:
-        paths:
-          - path: {{ $masterContextPath }}
-            {{- if semverCompare ">=1.18-0" $.Capabilities.KubeVersion.GitVersion }}
-            pathType: ImplementationSpecific
-            {{- end }}
-            backend:
-              {{- if semverCompare ">=1.19-0" $.Capabilities.KubeVersion.GitVersion }}
-              service:
-                name: {{ $masterFullName }}
-                port:
-                  number: {{ $masterSvcPort }}
-              {{- else }}
-              serviceName: {{ $masterFullName }}
-              servicePort: {{ $masterSvcPort }}
-              {{- end }}
-          - path: {{ $slaveContextPath }}
-            {{- if semverCompare ">=1.18-0" $.Capabilities.KubeVersion.GitVersion }}
-            pathType: ImplementationSpecific
-            {{- end }}
-            backend:
-              {{- if semverCompare ">=1.19-0" $.Capabilities.KubeVersion.GitVersion }}
-              service:
-                name: {{ $slaveFullName }}
-                port:
-                  number: {{ $slaveSvcPort }}
-              {{- else }}
-              serviceName: {{ $slaveFullName }}
-              servicePort: {{ $slaveSvcPort }}
-              {{- end }}
-  {{- end }}
+{{- $ing := dict "enabled" true "className" .Values.ingress.className "annotations" .Values.ingress.annotations "hosts" (list (dict "host" $host "paths" $paths)) "tls" $tls }}
+{{- include "common.ingress" (dict "context" $ "values" (dict "ingress" $ing)) }}
 {{- end }}

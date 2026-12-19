@@ -1,0 +1,8 @@
+{{- with (include "common.pvc" (dict "context" $ "nameSuffix" "data" "persistence" (include "geoserver.persistence.data" . | fromYaml))) }}
+---
+{{ . }}
+{{- end }}
+{{- with (include "common.pvc" (dict "context" $ "nameSuffix" "cache" "persistence" (include "geoserver.persistence.cache" . | fromYaml))) }}
+---
+{{ . }}
+{{- end }}

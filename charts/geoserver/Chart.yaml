@@ -1,9 +1,14 @@
 apiVersion: v2
 name: geoserver
-version: 1.0.2
+version: 2.0.0
+kubeVersion: ">=1.23.0-0"
 description: |-
-  GeoServer is an open source server for sharing geospatial data. 
-  Designed for interoperability, it publishes data from any major spatial data source using open standards
+  GeoServer (imagem não-root ndscprm/geoserver) sozinho ou em cluster JMS:
+  master para administração e slaves para o público, com o ActiveMQ como
+  broker (subchart activemq-classic) e o nginx opcional na frente (subchart
+  nginx). Persistência do diretório de dados e do cache do GeoWebCache,
+  Ingress, HPA e PDB dos slaves. Compatível com OpenShift/OKD (restricted-v2)
+  e com o Pod Security restricted; filesystem somente leitura.
 type: application
 keywords:
   - GIS
@@ -14,20 +19,24 @@ keywords:
   - WCS
 home: https://geoserver.org/
 sources:
-  - https://github.com/geoserver/geoserver
+  - https://github.com/nds-cprm/helm-charts
   - https://github.com/nds-cprm/geoserver-oci
+  - https://github.com/geoserver/geoserver
 maintainers:
   - name: Carlos Eduardo Mota
     email: carlos.mota@sgb.gov.br
 icon: "https://geoserver.org/img/geoserver-logo.png"
-appVersion: "2.27.3"
+appVersion: "2.28.6"
 dependencies:
   - name: activemq-classic
-    version: "0.1.1"
+    version: "1.0.1"
     repository: "https://nds-cprm.github.io/helm-charts/"
     alias: activemq
     condition: cluster.enabled
   - name: nginx
-    version: "0.3.1"
+    version: "1.1.0"
     repository: "https://nds-cprm.github.io/helm-charts/"
     condition: nginx.enabled
+  - name: common
+    version: "~2.0.0"
+    repository: file://../common

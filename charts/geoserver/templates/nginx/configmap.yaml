@@ -1,0 +1,19 @@
+{{- /*
+default.conf e index.html do subchart nginx. O nginx os monta pelos values
+nginx.extraVolumes e nginx.extraVolumeMounts (o nome do ConfigMap é
+<release>-geoserver-nginx). Mudanças aqui não reiniciam o nginx: use
+kubectl rollout restart deployment/<release>-nginx.
+*/}}
+{{- if .Values.nginx.enabled }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "geoserver.nginx.configMapName" . }}
+  labels:
+    {{- include "common.labels.standard" (dict "context" $ "component" "nginx") | nindent 4 }}
+data:
+  default.conf: |-
+    {{- tpl (.Files.Get "files/default.conf") . | nindent 4 }}
+  index.html: |-
+    {{- tpl (.Files.Get "files/index.html") . | nindent 4 }}
+{{- end }}

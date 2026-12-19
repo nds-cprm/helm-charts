@@ -1,29 +1,41 @@
-1. Get the application URL by running these commands:
+{{- $ns := .Release.Namespace }}
+GeoServer {{ .Chart.AppVersion }}{{ if .Values.cluster.enabled }} em cluster (JMS): master para administração, slaves para o público{{ end }}.
+
 {{- if .Values.ingress.enabled }}
-  {{- if .Values.cluster.enabled }}
-  {{ printf "Master URL: %s" (include "geoserver.master.proxyBaseURL" .) }}
-  {{ printf "Slave URL: %s" (include "geoserver.slave.proxyBaseURL" .) }}
-  {{- else }}
-  {{ printf "URL: %s" (include "geoserver.master.proxyBaseURL" .) }}
-  {{- end }}
-{{- else if .Values.nginx.ingress.enabled }}
+
+URLs:
+{{- if .Values.cluster.enabled }}
+  master (administração): {{ include "geoserver.master.proxyBaseURL" . }}/web/
+  slaves (público):       {{ include "geoserver.slave.proxyBaseURL" . }}
+{{- else }}
+  {{ include "geoserver.master.proxyBaseURL" . }}/web/
+{{- end }}
+{{- else if and .Values.nginx.enabled (dig "ingress" "enabled" false .Values.nginx) }}
+
+URLs (pelo nginx):
 {{- range $host := .Values.nginx.ingress.hosts }}
-  {{- range .paths }}
-  http{{ if $.Values.nginx.ingress.tls }}s{{ end }}://{{ $host.host }}{{ .path }}
+  http{{ if $.Values.nginx.ingress.tls }}s{{ end }}://{{ tpl (toString $host.host) $ }}{{ include "geoserver.master.contextPath" $ }}/web/
+  {{- if $.Values.cluster.enabled }}
+  http{{ if $.Values.nginx.ingress.tls }}s{{ end }}://{{ tpl (toString $host.host) $ }}{{ include "geoserver.slave.contextPath" $ }}
   {{- end }}
 {{- end }}
-{{- else if contains "NodePort" .Values.master.service.type }}
-  export NODE_PORT=$(kubectl get --namespace {{ .Release.Namespace }} -o jsonpath="{.spec.ports[0].nodePort}" services {{ include "geoserver.fullname" . }})
-  export NODE_IP=$(kubectl get nodes --namespace {{ .Release.Namespace }} -o jsonpath="{.items[0].status.addresses[0].address}")
-  echo http://$NODE_IP:$NODE_PORT
-{{- else if contains "LoadBalancer" .Values.master.service.type }}
-     NOTE: It may take a few minutes for the LoadBalancer IP to be available.
-           You can watch the status of by running 'kubectl get --namespace {{ .Release.Namespace }} svc -w {{ include "geoserver.fullname" . }}'
-  export SERVICE_IP=$(kubectl get svc --namespace {{ .Release.Namespace }} {{ include "geoserver.fullname" . }} --template "{{"{{ range (index .status.loadBalancer.ingress 0) }}{{.}}{{ end }}"}}")
-  echo http://$SERVICE_IP:{{ .Values.master.service.port }}
-{{- else if contains "ClusterIP" .Values.master.service.type }}
-  export POD_NAME=$(kubectl get pods --namespace {{ .Release.Namespace }} -l "app.kubernetes.io/name={{ include "geoserver.name" . }},app.kubernetes.io/instance={{ .Release.Name }}" -o jsonpath="{.items[0].metadata.name}")
-  export CONTAINER_PORT=$(kubectl get pod --namespace {{ .Release.Namespace }} $POD_NAME -o jsonpath="{.spec.containers[0].ports[0].containerPort}")
-  echo "Visit http://127.0.0.1:8080 to use your application"
-  kubectl --namespace {{ .Release.Namespace }} port-forward $POD_NAME 8080:$CONTAINER_PORT
+{{- else }}
+
+Sem Ingress. Para acessar a interface de administração:
+  kubectl -n {{ $ns }} port-forward svc/{{ include "geoserver.master.fullname" . }} 8080:{{ .Values.master.service.port }}
+  http://127.0.0.1:8080{{ include "geoserver.master.contextPath" . }}/web/
 {{- end }}
+
+Usuário inicial: admin, senha geoserver. Troque a senha na primeira entrada.
+{{- if not (include "geoserver.persistence.data" . | fromYaml).enabled }}
+
+Atenção: sem persistence.data.enabled, o diretório de dados fica num emptyDir
+e a configuração se perde quando o pod é recriado.
+{{- end }}
+{{- if .Values.nginx.enabled }}
+
+O nginx monta o ConfigMap {{ include "geoserver.nginx.configMapName" . }}. Ele não reinicia
+quando o ConfigMap muda: kubectl -n {{ $ns }} rollout restart deployment/{{ include "nginx.fullname" .Subcharts.nginx }}
+{{- end }}
+
+Teste: helm test {{ .Release.Name }} -n {{ $ns }}

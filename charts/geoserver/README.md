@@ -1,113 +1,348 @@
 # Chart Helm do GeoServer
 
-![Imagem do GeoServer](https://geoserver.org/img/geoserver-logo.png)
+![GeoServer](https://geoserver.org/img/geoserver-logo.png)
 
-Este Chart Helm implanta o [Geoserver](https://www.geoserver.org/) no Kubernetes.
+Implanta o [GeoServer](https://geoserver.org/) com a imagem não-root [`ndscprm/geoserver`](https://github.com/nds-cprm/geoserver-oci), sozinho ou em cluster:
+
+* **Sozinho** (padrão): um Deployment (`<fullname>-master`), que atende em `/geoserver`.
+* **Cluster** (`cluster.enabled`): o master (Deployment, uma réplica) fica com a administração em `/geoserver-admin`, e os slaves (StatefulSet, escaláveis) atendem o público em `/geoserver`. As mudanças feitas no master chegam aos slaves pelo [JMS Cluster](https://docs.geoserver.org/main/en/user/community/jms-cluster/index.html), com o ActiveMQ do subchart [`activemq-classic`](../activemq-classic) como broker.
+
+Na frente, um Ingress do próprio chart ou o subchart [`nginx`](../nginx) (`nginx.enabled`), que junta a página inicial, o master e os slaves num host só e bloqueia a API REST dos slaves.
 
 ## Pré-requisitos
 
-* Helm instalado (versão 3 ou superior recomendada)
-* Kubernetes cluster em execução (testado em OpenShift local e OCP)
-* `kubectl` configurado para interagir com o seu cluster (`oc`, no caso de OpenShift)
+* Kubernetes ≥ 1.23, Helm 3.
+* Testado no minikube (Pod Security `restricted`) e feito para OpenShift/OKD (SCC `restricted-v2`).
+* Imagem `ndscprm/geoserver` não-root (`USER 1000:0`), publicada a partir de dezembro de 2026. As imagens anteriores rodam como root: fora do OpenShift, o `runAsNonRoot` do chart recusa o pod.
 
-## Instalando o Chart
+Os containers rodam sem root, sem escalada de privilégio, sem capabilities, com seccomp `RuntimeDefault` e com o filesystem somente leitura. No OpenShift/OKD, a SCC atribui o UID (arbitrário, grupo 0), e a imagem funciona assim.
 
-Para instalar o chart com um nome de release de `my-geoserver`:
+## Instalação
 
 ```bash
-helm repo add <nome-do-repositorio> https://nds-cprm.github.io/helm-charts/
+helm repo add nds-cprm https://nds-cprm.github.io/helm-charts/
 helm repo update
-helm install my-geoserver <nome-do-repositorio>/geoserver
+helm upgrade --install geo nds-cprm/geoserver -f my-values.yaml
 ```
 
-## Desinstalando o chart
-
-Para desinstalar a release my-geoserver:
+Da cópia local do repositório:
 
 ```bash
-helm uninstall my-geoserver
+helm dependency build charts/geoserver
+helm upgrade --install geo charts/geoserver -f my-values.yaml
 ```
 
-## Configuração
+Teste (um pod por componente: master, slaves, ActiveMQ e nginx, se ligados) e desinstalação:
 
-A tabela abaixo lista os parâmetros configuráveis do chart GeoServer e seus valores padrão. Você pode sobrescrever esses valores durante a instalação ou em um arquivo values.yaml personalizado.
-
-| Parâmetro                     | Descrição                                                                  | Valor Padrão           |
-| :---------------------------- | :------------------------------------------------------------------------- | :--------------------- |
-| `replicaCount`                | Número desejado de réplicas do GeoServer.                                  | `1`                    |
-| `image.repository`            | O repositório da imagem Docker do GeoServer.                               | `ndscprm/geoserver`      |
-| `image.pullPolicy`            | A política de pull da imagem Docker (`IfNotPresent`, `Always`, `Never`).    | `IfNotPresent`         |
-| `image.tag`                   | Tag específica da imagem Docker do GeoServer (deixa em branco para usar a tag padrão do chart). | `""`                   |
-| `imagePullSecrets`            | Lista de segredos para pull de imagens de um registro privado.             | `[]`                   |
-| `nameOverride`                | Nome para sobrescrever o nome padrão do chart.                             | `""`                   |
-| `fullnameOverride`            | Nome completo para sobrescrever o nome gerado para os recursos.           | `""`                   |
-| `serviceAccount.create`       | Indica se uma ServiceAccount deve ser criada.                             | `true`                 |
-| `serviceAccount.annotations`  | Anotações a serem adicionadas à ServiceAccount.                           | `{}`                   |
-| `serviceAccount.name`         | Nome da ServiceAccount a ser usada (se não criado automaticamente).         | `""`                   |
-| `podAnnotations`              | Anotações a serem adicionadas aos pods do GeoServer.                       | `{}`                   |
-| `podSecurityContext`          | Configurações de segurança para o contexto do pod do GeoServer.           | `{}`                   |
-| `securityContext`             | Configurações de segurança para os contêineres do GeoServer.               | `{}`                   |
-| `service.type`                | Tipo do serviço Kubernetes para expor o GeoServer (`ClusterIP`, `LoadBalancer`, `NodePort`). | `ClusterIP`            |
-| `service.port`                | Porta do serviço do GeoServer.                                             | `8080`                 |
-| `ingress.enabled`             | Indica se um recurso Ingress deve ser criado para o GeoServer.             | `false`                |
-| `ingress.className`           | Classe do Ingress a ser usada.                                            | `""`                   |
-| `ingress.annotations`         | Anotações a serem adicionadas ao Ingress do GeoServer.                     | `{}`                   |
-| `ingress.hosts`               | Lista de hosts para o Ingress do GeoServer.                                | `- host: geoserver.apps-crc.testing...` |
-| `ingress.tls`                 | Configurações de TLS para o Ingress do GeoServer.                           | `[]`                   |
-| `pvc.data.enabled`            | Indica se um PersistentVolumeClaim (PVC) deve ser criado para os dados do GeoServer. | `false`                |
-| `pvc.data.keep`               | Se o PVC de dados deve ser mantido ao desinstalar o chart.                 | `true`                 |
-| `pvc.data.storage.className`  | Classe de armazenamento para o PVC de dados.                                | `""`                   |
-| `pvc.data.storage.size`       | Tamanho do PVC de dados.                                                   | `5Gi`                  |
-| `pvc.data.storage.mountPath`  | Caminho de montagem do volume de dados no contêiner.                       | `/srv/geoserver/data`  |
-| `pvc.data.storage.accessModes`| Modos de acesso para o PVC de dados (`ReadWriteOnce`, `ReadOnlyMany`).      | `- ReadWriteOnce`      |
-| `pvc.gwc.enabled`             | Indica se um PersistentVolumeClaim (PVC) deve ser criado para o GeoWebCache (GWC). | `false`                |
-| `pvc.gwc.keep`                | Se o PVC do GWC deve ser mantido ao desinstalar o chart.                  | `true`                 |
-| `pvc.gwc.storage.className`   | Classe de armazenamento para o PVC do GWC.                                 | `""`                   |
-| `pvc.gwc.storage.size`        | Tamanho do PVC do GWC.                                                    | `5Gi`                  |
-| `pvc.gwc.storage.mountPath`   | Caminho de montagem do volume do GWC no contêiner.                        | `/srv/geoserver/gwc`   |
-| `pvc.gwc.storage.accessModes` | Modos de acesso para o PVC do GWC (`ReadWriteOnce`, `ReadOnlyMany`).       | `- ReadWriteOnce`\<br\>`- ReadOnlyMany` |
-| `resources`                   | Requisições e limites de recursos para o pod do GeoServer.                 | `{}`                   |
-| `autoscaling.enabled`         | Indica se o Horizontal Pod Autoscaler deve ser habilitado.               | `false`                |
-| `autoscaling.minReplicas`     | Número mínimo de réplicas para o autoscaling.                              | `1`                    |
-| `autoscaling.maxReplicas`     | Número máximo de réplicas para o autoscaling.                              | `3`                    |
-| `autoscaling.targetCPUUtilizationPercentage` | Percentual alvo de utilização da CPU para o autoscaling.                  | `80`                   |
-| `extraHosts` | Lista de entradas extras para o /etc/hosts do pod.                  | `[]`                   |
-| `extraHosts[].ip` | IP para o qual os hostnames vão resolver.                  | `127.0.0.1`                   |
-| `extraHosts[].hostnames` | Lista de hostnames referentes ao ip acima.                  | `['localhost', 'localhost.localdomain']`                   |
-| `nodeSelector`                | Seletor de nós para restringir em quais nós os pods podem ser agendados.   | `{}`                   |
-| `tolerations`                 | Tolerâncias para permitir que os pods sejam agendados em nós com taints específicos. | `[]`                   |
-| `affinity`                    | Regras de afinidade e anti-afinidade para controlar o agendamento de pods. | `{}`                   |
-| `config.jvm.JAVA_OPTS`        | Opções personalizadas para a JVM do GeoServer.                            | `""`                   |
-| `config.jvm.CATALINA_OPTS`    | Opções personalizadas para o Tomcat (Catalina).                           | `""`                   |
-| `config.jvm.GEOSERVER_OPTS`   | Opções personalizadas específicas do GeoServer.                           | `""`                   |
-| `config.proxyBaseURL`         | URL base para configurar o GeoServer quando executado atrás de um proxy. | `""`                   |
-| `config.console.disabled`     | Desabilita o acesso à console administrativa do GeoServer.                 | `false`                |
-| `config.cors.allowedOrigins`  | Lista de origens permitidas para CORS.                                    | `[]`                   |
-| `config.csrf.disabled`        | Desabilita a proteção CSRF. **Use com cautela.** | `false`                |
-| `config.csrf.whitelist`       | Lista de origens na whitelist para CSRF (se habilitado).                  | `[]`                   |
-| `config.marlinRenderer.disabled`| Desabilita o renderizador Marlin (pode resolver alguns problemas de renderização). | `false`                |
-| `config.appSchema.propertiesFile`| Caminho para um arquivo de propriedades para configuração do App-Schema. | `""`                   |
-
-Consulte o arquivo values.yaml para obter todos os parâmetros configuráveis.
-
-## Uso
-
-Após a instalação, você pode acessar o GeoServer através do serviço Kubernetes exposto na porta 8080 dentro do cluster. Se o Ingress estiver habilitado e configurado, você poderá acessar o GeoServer através do hostname definido em `ingress.hosts`.
-
-Para acessar a interface administrativa do GeoServer, navegue até `/geoserver` no seu browser. As credenciais padrão são `admin/geoserver` (é altamente recomendável alterar essas credenciais após a instalação).
-
-## Configuração Avançada
-
-Você pode personalizar ainda mais a implantação do GeoServer criando um arquivo values.yaml personalizado e fornecendo-o durante a instalação ou atualização do chart:
-
-```bash 
-helm install -f my-values.yaml my-geoserver .
-# ou
-helm upgrade -f my-values.yaml my-geoserver .
+```bash
+helm test geo
+helm uninstall geo
 ```
 
-Consulte o arquivo values.yaml para obter todos os parâmetros configuráveis.
+O usuário inicial do GeoServer é `admin`, com a senha `geoserver`: troque-a na primeira entrada (no cluster, no master).
+
+## Cluster
+
+```yaml
+cluster:
+  enabled: true
+persistence:
+  data:
+    storageClass: nfs-client
+    accessModes: [ReadWriteOnce, ReadOnlyMany]
+  cache:
+    storageClass: nfs-client
+slave:
+  replicaCount: 2
+```
+
+* O master grava o diretório de dados no PVC `<fullname>-data`. Cada slave copia esse diretório para um `emptyDir` próprio (`slave.dataEmptyDir`) no início do pod, pelo init container `copy-geoserver-data`, e depois recebe as mudanças pelo JMS. O PVC de dados precisa ser montável pelos slaves, que podem estar em outros nós: `ReadOnlyMany` ou `ReadWriteMany` (NFS, por exemplo).
+* O cache do GeoWebCache (`<fullname>-cache`, `ReadWriteMany`) é montado em todos os pods.
+* Com `cluster.enabled`, os dois PVCs são sempre criados, mesmo com `persistence.*.enabled: false`.
+* O master tem uma réplica só: ele grava o diretório de dados. Escale os slaves (`slave.replicaCount` ou `slave.autoscaling`).
+* O `cluster.properties` de cada componente vem de um ConfigMap montado em `/etc/geoserver/cluster`. A imagem o copia a cada início para um diretório temporário (`/srv/geoserver/cluster`), porque o GeoServer reescreve o arquivo. Por padrão, o chart gera os ConfigMaps `<fullname>-master-cluster` e `<fullname>-slave-cluster` a partir dos values (`cluster.*` e `slave.config.cluster.connection`); uma mudança neles faz rollout. Mudanças feitas na página do JMS Cluster na interface valem até o pod ser recriado.
+* ConfigMap próprio: `cluster.existingConfigMap.master` e `cluster.existingConfigMap.slave` (aceitam `tpl`), com a chave `cluster.properties`. Os outros arquivos do ConfigMap (por exemplo `broker.xml`, com `embeddedBroker`) também são copiados. Os values `cluster.readOnly`, `durable`, `embeddedBroker` e `brokerURL` não valem para esse componente, e o chart não acompanha mudanças no ConfigMap: depois de alterá-lo, recrie os pods (`kubectl rollout restart`). Exemplo do slave:
+
+  ```properties
+  toggleMaster=false
+  toggleSlave=true
+  readOnly=enabled
+  durable=false
+  embeddedBroker=disabled
+  brokerURL=tcp://geo-activemq:61616
+  topicName=VirtualTopic.geoserver
+  connection=enabled
+  connection.retry=10
+  connection.maxwait=500
+  group=geoserver-cluster
+  ```
+
+  O `wait-for-broker` continua lendo o `cluster.brokerURL` (ou o subchart): mantenha os dois iguais, ou desligue-o com `cluster.waitForBroker.enabled: false`.
+* **Nome do nó no broker:** a imagem usa o nome do pod como `instanceName` (`<fullname>-slave-0`, `-1`...), que é o nome da fila do slave no ActiveMQ (`Consumer.<instanceName>.VirtualTopic.geoserver`). Um slave recriado volta à mesma fila e aplica as mudanças feitas enquanto estava fora (testado no minikube, com workspaces criados e apagados durante o reinício e com a escala reduzida e aumentada). Não defina `instanceName` num ConfigMap próprio de slave: o arquivo vale para todas as réplicas, e com o nome repetido elas dividem a fila (cada mensagem chega a um slave só).
+* Antes do GeoServer, o init container `wait-for-broker` espera a porta do broker (`cluster.waitForBroker`). Sem ele, um pod que sobe antes do ActiveMQ esgota as tentativas de registro e fica sem replicação até ser recriado. Com o broker no ar, uma reinicialização do ActiveMQ não interrompe a replicação.
+* Broker externo: `cluster.brokerURL` (por exemplo `tcp://broker.exemplo:61616`; com `failover:(...)`, o init container não espera). Broker embutido no GeoServer: `cluster.embeddedBroker: true`. Os dois casos dispensam o subchart, mas ele continua instalado com `cluster.enabled` (a condição do subchart é essa).
+* O ActiveMQ 1.x tem o console protegido por senha gerada (Secret `<release>-activemq`) e o OpenWire sem autenticação. Ver o [README do activemq-classic](../activemq-classic/README.md).
+
+### Limitações do JMS Cluster
+
+* **Escala reduzida:** a fila de um slave removido (por exemplo `<fullname>-slave-2` depois de diminuir as réplicas, também pelo HPA) fica no ActiveMQ acumulando as mensagens do master até a réplica voltar, quando são aplicadas. Se a escala não for voltar, apague a fila pelo console do ActiveMQ (aba *Queues*).
+* **O que replica:** workspaces, namespaces, stores, camadas, estilos (com os arquivos SLD) e as configurações globais e dos serviços. **Não replica** arquivos de dados (GeoTIFF, shapefile enviados ao diretório de dados do master): o slave recebe a configuração do store, mas o arquivo só chega quando o pod é recriado (cópia do diretório de dados). Dados usados em cluster ficam fora do diretório de dados, num banco (PostGIS) ou num volume compartilhado montado no mesmo caminho em todos os pods (`extraVolumes`/`extraVolumeMounts`).
+* **Workspace, namespace e datastore padrão (Java 17 e 21):** a troca do padrão no master não chega aos slaves. A extensão tenta serializar o catálogo inteiro e o Java recusa (`No converter available` no log do master, com `ReentrantLock` ou `AccessControlContext`). Abrir o módulo com `--add-opens` só muda o erro de pacote, e o GeoServer 2.28 exige Java 17 ou mais novo. Depois de trocar um padrão no master, recrie os slaves, que copiam o diretório de dados de novo:
+
+  ```bash
+  kubectl rollout restart statefulset <fullname>-slave
+  ```
+
+  Ao criar o primeiro workspace ou o primeiro store de um workspace, cada slave define o próprio padrão ao receber o item, e o resultado fica igual ao do master.
+* **Nunca recarregue o catálogo do master** (`/rest/reload`, botão "Reload" da interface): o master envia a criação de todos os recursos aos slaves. Também não altere a configuração pelos slaves (a interface deles já vem desligada, `slave.config.console.disabled`).
+* **GeoFence (por exemplo, com o GeoNode):** a imagem `ndscprm/geoserver` não traz a extensão, mas numa imagem que a tenha, as regras devem ficar num banco compartilhado por todos os nós (o GeoNode usa o próprio PostGIS, em `geofence/geofence-datasource-ovr.properties`), e o JMS não replica nem o cache de regras nem a invalidação dele. Quem chama `PUT /rest/geofence/ruleCache/invalidate` (ou o apelido `/rest/ruleCache/invalidate`) só no master (o GeoNode faz isso a cada mudança de permissão) deixa os slaves com as regras antigas até o cache deles expirar: no GeoServer 2.28, por padrão, `cacheRefresh=30000` e `cacheExpire=60000` (ms), ou seja, no máximo cerca de 1 minuto. Opções:
+  1. aceitar a janela padrão (os slaves só servem leitura);
+  2. encurtá-la no `geofence/geofence.properties` do diretório de dados do master, que os slaves copiam ao iniciar (mais consultas ao banco de regras):
+
+     ```properties
+     cacheRefresh=10000
+     cacheExpire=15000
+     ```
+
+  3. invalidar o cache em todos os nós: a aplicação chama o `invalidate` também em cada slave, com os endereços dos pods obtidos pelo Service headless `<fullname>-slave-hl` (resolve para o IP de cada pod pronto). No GeoNode, isso é uma mudança na função `invalidate_cache` de `geonode/geoserver/geofence.py`.
+* Segurança (usuários, grupos, papéis, filtros de autenticação) e a configuração do GeoWebCache não são citadas na documentação da extensão como replicadas: mudanças nelas também pedem o `rollout restart` dos slaves.
+
+## Acesso
+
+### Ingress do chart
+
+```yaml
+ingress:
+  enabled: true
+  className: nginx          # openshift-default no OpenShift/OKD
+  host:
+    name: geoserver.exemplo.gov.br
+    tlsSecretName: geoserver-tls
+```
+
+Um host, com o caminho do master e, no cluster, o dos slaves. A URL também vira o `PROXY_BASE_URL` de cada componente (a menos que `config.proxyBaseURL` seja informado) e entra na whitelist de CSRF.
+
+### nginx (subchart)
+
+```yaml
+nginx:
+  enabled: true
+  ingress:
+    enabled: true
+    className: nginx
+    hosts:
+      - host: geoserver.exemplo.gov.br
+```
+
+O chart cria o ConfigMap `<release>-geoserver-nginx` com o `default.conf` (página inicial em `/`, master, slaves e `<slave>/rest` respondendo 404) e o `index.html` (redireciona para o GeoServer). Os values padrão `nginx.extraVolumes` e `nginx.extraVolumeMounts` montam esse ConfigMap: se você redefinir essas listas, mantenha os itens `geoserver-nginx`. O nginx não reinicia quando o ConfigMap muda (o checksum de templates do chart pai não chega ao subchart): use `kubectl rollout restart deployment/<release>-nginx`.
+
+Use o Ingress do nginx ou o do chart, não os dois no mesmo host.
+
+## Configuração do GeoServer
+
+Os values `master.config` e `slave.config` viram variáveis de ambiente lidas pelo entrypoint da imagem (ConfigMaps `<fullname>-master` e `<fullname>-slave`; uma mudança faz rollout):
+
+| Value | Variável | Padrão |
+| --- | --- | --- |
+| `contextPath` | `GEOSERVER_CONTEXT_PATH` | sem cluster `/geoserver`; com cluster, master `/geoserver-admin` e slaves `/geoserver` |
+| `jvm.JAVA_OPTS`, `jvm.CATALINA_OPTS`, `jvm.GEOSERVER_OPTS` | as mesmas | os da imagem (heap `-Xms2G -Xmx4G`) |
+| `proxyBaseURL` | `PROXY_BASE_URL` | a URL do Ingress do chart, se ligado |
+| `console.disabled` | `GEOSERVER_CONSOLE_DISABLED` | master `false`, slaves `true` |
+| `cors.allowedOrigins` | `GEOSERVER_CORS_ALLOWED_ORIGINS` | nenhuma origem |
+| `csrf.disabled`, `csrf.whitelist` | `GEOSERVER_CSRF_DISABLED`, `GEOSERVER_CSRF_WHITELIST` | proteção ligada; o host do Ingress do chart entra na whitelist |
+| `marlinRenderer.disabled` | `GEOSERVER_DISABLE_MARLIN` | `false` |
+| `appSchema.propertiesFile` | `GEOSERVER_APPSCHEMA_PROPERTIES_FILE` | |
+
+Outras variáveis entram por `extraEnv`/`extraEnvFrom` (na raiz, para os dois componentes, ou em `master.*`/`slave.*`).
+
+Ajuste o heap (`jvm.JAVA_OPTS`) junto com `resources.limits.memory`: o padrão da imagem (4 GiB) passa de um limite menor, e o pod é morto por falta de memória.
+
+### Probes
+
+Padrão nos dois componentes: `<contexto>/index.html` na porta `http` (arquivo estático: responde também com a interface desligada, não cria sessão HTTP e não consulta o catálogo; o Tomcat só abre a porta depois de carregar o GeoServer). A startup probe espera até 10 minutos (`failureThreshold: 60`, período de 10 s), para catálogos grandes. Os values `livenessProbe`, `readinessProbe` e `startupProbe` de cada componente são combinados com o padrão; `enabled: false` desliga.
+
+## Persistência
+
+| Value | PVC | Montado em | Padrão |
+| --- | --- | --- | --- |
+| `persistence.data` | `<fullname>-data` | `/srv/geoserver/data` | desligado (`emptyDir`: a configuração se perde quando o pod é recriado); `ReadWriteOnce` + `ReadOnlyMany`, 5Gi |
+| `persistence.cache` | `<fullname>-cache` | `/srv/geoserver/cache` (`GEOWEBCACHE_CACHE_DIR`) | desligado (o GeoWebCache usa o diretório de dados); `ReadWriteMany`, 5Gi |
+
+Cada bloco aceita `existingClaim`, `storageClass` (`""` usa a classe padrão; `"-"` grava `storageClassName: ""`), `accessModes`, `size`, `volumeName`, `annotations`, `labels` e `keep` (mantém o PVC no `helm uninstall`).
+
+Com o PVC de dados, o master usa a estratégia `Recreate` (o pod novo só sobe depois que o antigo sai); `master.strategy` troca.
+
+A imagem aplica `umask 0007`: os arquivos criados pelo GeoServer ficam graváveis pelo grupo 0, e outro UID do mesmo grupo continua usando o volume.
+
+## Filesystem somente leitura
+
+O root filesystem dos containers é somente leitura (padrão da biblioteca `common`). O chart monta um `emptyDir` em cada caminho em que a imagem grava:
+
+| Caminho | Conteúdo |
+| --- | --- |
+| `/tmp` | arquivos temporários, home do usuário (`user.home` da JVM) e arquivos do nss_wrapper |
+| `/usr/local/tomcat/conf/Catalina` | contexto do Tomcat e `web.xml` (com o filtro de CORS), gerados pelo entrypoint a cada início |
+| `/usr/local/tomcat/logs`, `/usr/local/tomcat/temp`, `/usr/local/tomcat/work` | Tomcat (o `temp` guarda o banco EPSG do GeoTools) |
+| `/srv/geoserver/cluster` | `cluster.properties` (só com `cluster.enabled`) |
+
+O diretório de dados e o cache têm volumes próprios ([Persistência](#persistência)).
+
+Um volume do usuário em `extraVolumeMounts` no mesmo caminho substitui o `emptyDir` do chart. Por exemplo, `/tmp` em memória:
+
+```yaml
+extraVolumes:
+  - name: tmp-memoria
+    emptyDir:
+      medium: Memory
+      sizeLimit: 256Mi
+extraVolumeMounts:
+  - name: tmp-memoria
+    mountPath: /tmp
+```
+
+```bash
+helm upgrade --install geo nds-cprm/geoserver -f my-values.yaml -f tmp-values.yaml
+```
+
+## Atualização da 1.x
+
+A 2.0.0 mantém os nomes dos recursos (`<fullname>-master`, `<fullname>-slave`, `-slave-hl`, os PVCs `<fullname>-data` e `<fullname>-cache`) e os selectors, então `helm upgrade` atualiza um release da 1.x no lugar. Antes:
+
+1. **Values.** O template recusa, com mensagem, os values que mudaram:
+
+   | 1.x | 2.0.0 |
+   | --- | --- |
+   | `pvc.data`, `pvc.cache` | `persistence.data`, `persistence.cache` |
+   | `pvc.*.storage.className` | `persistence.*.storageClass` (`""` continua usando a classe padrão) |
+   | `pvc.*.volumeName` | `persistence.*.volumeName` com `storageClass: "-"` (a 1.x gravava `storageClassName: ""` junto com o `volumeName`) |
+   | `pvc.*.storage.size`, `pvc.*.storage.accessModes` | `persistence.*.size`, `persistence.*.accessModes` |
+   | `master.autoscaling`, `master.replicaCount` > 1 | o master tem uma réplica; escale os slaves |
+   | `nginx.overrides` | o ConfigMap do nginx é do chart (ver [nginx](#nginx-subchart)) |
+
+   Os demais (`ingress.host`, `cluster.*`, `master.config`, `slave.config`, `initContainers`, `extraHosts`, `extraVolumes`, `extraVolumeMounts`) continuam com o mesmo nome; os da raiz valem para os dois componentes.
+
+   Sem `storageClass: "-"`, um PVC criado pela 1.x com `volumeName` falha no upgrade (`spec is immutable`), porque a 2.0.0 omitiria o `storageClassName`.
+
+2. **ActiveMQ.** O subchart vai da 0.1.x para a 1.0.1, que guarda os dados num `volumeClaimTemplate`. O upgrade falha (`updates to statefulset spec ... are forbidden`) até o StatefulSet antigo ser apagado (os dados da 0.1.x ficavam num `emptyDir`):
+
+   ```bash
+   kubectl delete statefulset <release>-activemq
+   helm upgrade <release> nds-cprm/geoserver -f my-values.yaml
+   ```
+
+   O Ingress do ActiveMQ deixou de vir ligado por padrão (`activemq.ingress`), e o console passou a ter senha.
+
+3. **Permissões.** A imagem não-root precisa gravar no diretório de dados e no cache. No OpenShift, os pods da 1.x já rodavam com o UID do namespace e o grupo 0, e os arquivos continuam acessíveis. Volumes gravados pela imagem antiga como root (fora do OpenShift) precisam, uma vez, de `chgrp -R 0` e `chmod -R g=u` (por um pod temporário com o PVC montado e permissão de root, num namespace que a permita).
+
+Outras mudanças:
+
+* O `cluster.properties` passa a vir de um ConfigMap (gerado pelos values ou existente) a cada início; o que estava em `<dados>/cluster` no PVC deixa de ser usado. A imagem nova não lê mais as variáveis `CLUSTER_CONFIG_*` (só `CLUSTER_CONFIG_DIR`): se elas aparecerem em `extraEnv`, o log avisa que foram ignoradas.
+* `config.proxyBaseURL` passa a valer também sem o Ingress do chart (a 1.x só o aplicava com `ingress.enabled`), e o host do Ingress entra de fato na whitelist de CSRF.
+* As portas dos Services passaram a se chamar `http` (antes `tcp-8080`) e encaminham para a porta nomeada do container.
+* Probes de startup, liveness e readiness (a 1.x tinha só liveness).
+* O HPA dos slaves aponta para o StatefulSet (na 1.x apontava para um Deployment inexistente).
+* O `helm test` testa o master e os slaves (na 1.x chamava um Service que não existia).
+
+## Validação dos values
+
+O chart traz um `values.schema.json`, aplicado no `install`, no `upgrade`, no `template` e no `lint`. Ele recusa, antes de criar qualquer recurso:
+
+* tipos e valores inválidos (por exemplo `image.tag` numérico, `extraEnv` como mapa, `master.replicaCount` maior que 1, `contextPath` sem `/` inicial, `brokerURL` sem protocolo do ActiveMQ, porta fora de 1–65535);
+* `ingress.enabled` sem `ingress.host.name`;
+* securityContext que a SCC `restricted-v2` do OpenShift/OKD (e o Pod Security `restricted`) barraria: `privileged`, `allowPrivilegeEscalation: true`, `runAsNonRoot: false`, `runAsUser: 0`, capabilities além de `NET_BIND_SERVICE`, seccomp fora de `RuntimeDefault`/`Localhost`.
+
+O template recusa também os values da 1.x que mudaram ([Atualização da 1.x](#atualização-da-1x)) e contextos iguais no master e nos slaves. Chaves que o schema não conhece são aceitas.
+
+## Parâmetros
+
+A coluna "Exemplo" usa a forma compacta do YAML. O `values.yaml` traz outros exemplos comentados.
+
+### Globais, imagem e nomes
+
+| Parâmetro | Descrição | Padrão | Exemplo |
+| --- | --- | --- | --- |
+| `global.imageRegistry` | Registry de todas as imagens montadas pela `common` (inclusive dos subcharts e do `helm test`). | `""` | `mirror.gcr.io` |
+| `global.imagePullSecrets` | Segredos de pull somados aos do chart. | `[]` | `[regcred]` |
+| `image.repository` | Imagem do GeoServer. | `docker.io/ndscprm/geoserver` | |
+| `image.tag` | Tag (vazia: `<appVersion>-java17`). Sempre entre aspas. | `""` | `"2.28.6-java17-20261204-033710"` |
+| `image.pullPolicy` | Política de pull. | `IfNotPresent` | `Always` |
+| `imagePullSecrets` | Segredos de pull. | `[]` | `[{name: regcred}]` |
+| `nameOverride`, `fullnameOverride` | Nomes dos recursos. | `""` | |
+| `containerPort` | Porta do Tomcat. | `8080` | |
+
+### Segurança e ServiceAccount
+
+| Parâmetro | Descrição | Padrão | Exemplo |
+| --- | --- | --- | --- |
+| `serviceAccount.create`, `.name`, `.annotations` | ServiceAccount do chart. | `true`, `""`, `{}` | |
+| `automountServiceAccountToken` | Token da ServiceAccount nos pods. | `false` | |
+| `master.podSecurityContext`, `slave.podSecurityContext` | Combinados com os defaults não-root. | `{}` | `{fsGroup: 0}` |
+| `master.securityContext`, `slave.securityContext` | Combinados com os defaults do container. | `{}` | |
+
+### Ingress
+
+| Parâmetro | Descrição | Padrão | Exemplo |
+| --- | --- | --- | --- |
+| `ingress.enabled` | Cria o Ingress do chart. | `false` | `true` |
+| `ingress.className` | IngressClass. | `""` | `openshift-default` |
+| `ingress.annotations` | Anotações (com `tpl`). | `{}` | `{nginx.ingress.kubernetes.io/proxy-body-size: 100m}` |
+| `ingress.host.name` | Host (com `tpl`). | `geoserver.minikube.local` | |
+| `ingress.host.tlsSecretName` | Secret TLS; vazio: sem TLS. | `""` | `geoserver-tls` |
+
+### Persistência e cluster
+
+| Parâmetro | Descrição | Padrão | Exemplo |
+| --- | --- | --- | --- |
+| `persistence.data.*` | Diretório de dados ([Persistência](#persistência)). | desligado, 5Gi | `{enabled: true, storageClass: nfs-client}` |
+| `persistence.cache.*` | Cache do GeoWebCache. | desligado, 5Gi | |
+| `cluster.enabled` | JMS Cluster (master + slaves + ActiveMQ). | `false` | `true` |
+| `cluster.readOnly` | Slaves somente leitura. | `false` | |
+| `cluster.durable` | Assinatura durável do tópico. | `false` | |
+| `cluster.embeddedBroker` | Broker embutido no GeoServer. | `false` | |
+| `cluster.brokerURL` | Broker externo; vazio usa o subchart. | `""` | `tcp://broker:61616` |
+| `cluster.waitForBroker.enabled`, `.timeout` | Init container que espera o broker. | `true`, `300` | |
+| `cluster.existingConfigMap.master`, `.slave` | ConfigMaps existentes com o `cluster.properties` (com `tpl`); vazio: gerados pelo chart. | `""` | `geo-cluster-slave` |
+
+### Master e slaves
+
+Os dois componentes aceitam os mesmos parâmetros, em `master.*` e `slave.*`:
+
+| Parâmetro | Descrição | Padrão | Exemplo |
+| --- | --- | --- | --- |
+| `replicaCount` | Réplicas (master: 0 ou 1). | `1` | |
+| `strategy` | Só no master. Vazio: `Recreate` com o PVC de dados. | `{}` | `{type: RollingUpdate}` |
+| `terminationGracePeriodSeconds` | Tempo para o Tomcat sair. | `30` | |
+| `podAnnotations`, `podLabels` | Do template do pod (com `tpl`). | `{}` | |
+| `service.type`, `.port`, `.annotations` | Service do componente (e as opções da `common`). | `ClusterIP`, `8080` | `{port: 80}` |
+| `resources` | Recursos do container. | `{}` | `{limits: {memory: 5Gi}}` |
+| `livenessProbe`, `readinessProbe`, `startupProbe` | Combinados com as probes padrão. | `{}` | `{periodSeconds: 15}` |
+| `config.*` | Configuração do GeoServer ([tabela](#configuração-do-geoserver)). | | |
+| `extraEnv`, `extraEnvFrom`, `initContainers`, `extraContainers`, `extraHosts`, `extraVolumes`, `extraVolumeMounts` | Extras do componente, somados aos da raiz. | `[]` | |
+| `nodeSelector`, `tolerations`, `affinity`, `topologySpreadConstraints`, `priorityClassName` | Agendamento. | vazios | |
+| `slave.dataEmptyDir` | `emptyDir` do diretório de dados de cada slave. | `{sizeLimit: 1Gi}` | `{sizeLimit: 5Gi}` |
+| `slave.config.cluster.connection.*` | `enabled`, `retry`, `maxWait` da conexão do slave ao broker. | `true`, `10`, `500` | |
+| `slave.autoscaling.*` | HPA dos slaves (`autoscaling/v2`). | desligado, 1–3, CPU 80% | `{enabled: true, maxReplicas: 6}` |
+| `slave.pdb.*` | PodDisruptionBudget dos slaves. | desligado | `{enabled: true, minAvailable: 1}` |
+
+### Extras dos pods (raiz)
+
+| Parâmetro | Descrição | Padrão | Exemplo |
+| --- | --- | --- | --- |
+| `extraEnv` | Variáveis (lista do Kubernetes). | `[]` | `[{name: TZ, value: America/Sao_Paulo}]` |
+| `extraEnvFrom` | `envFrom`. | `[]` | `[{secretRef: {name: geoserver-extra}}]` |
+| `initContainers`, `extraContainers` | Init containers e sidecars (defaults não-root). | `[]` | |
+| `extraHosts` | Entradas do `/etc/hosts`. | `[]` | `[{ip: 10.0.0.10, hostnames: [banco.local]}]` |
+| `extraVolumes`, `extraVolumeMounts` | Volumes extras (fontes, por exemplo). | `[]` | |
+
+### Subcharts
+
+| Parâmetro | Descrição | Padrão |
+| --- | --- | --- |
+| `activemq.*` | Values do [activemq-classic](../activemq-classic/README.md) (instalado com `cluster.enabled`). | `{}` |
+| `nginx.enabled` | Instala o [nginx](../nginx/README.md). | `false` |
+| `nginx.extraVolumes`, `nginx.extraVolumeMounts` | Montam o ConfigMap `<release>-geoserver-nginx`. | ver o `values.yaml` |
+| `nginx.*` | Demais values do nginx (Ingress, recursos...). | |
 
 ## Contribuições
 
-Sinta-se à vontade para contribuir com este chart através de pull requests no repositório.
+Pull requests em <https://github.com/nds-cprm/helm-charts>.

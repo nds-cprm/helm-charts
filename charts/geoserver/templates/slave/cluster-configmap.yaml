@@ -1,0 +1,1 @@
+{{- include "geoserver.cluster.configMap" (dict "context" $ "component" "slave") }}

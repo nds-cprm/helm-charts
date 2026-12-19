@@ -1,108 +1,78 @@
 {{/*
-Expand the name of the chart.
+Apelidos para a common. Os nomes dos recursos são os da 1.x: <fullname>-master
+e <fullname>-slave (fullname cortado em 56/57 caracteres, como antes), PVCs
+<fullname>-data e <fullname>-cache. O selector (name, instance e component)
+também é o mesmo.
 */}}
 {{- define "geoserver.name" -}}
-{{- default .Chart.Name .Values.nameOverride | trunc 63 | trimSuffix "-" }}
+{{- include "common.names.name" . }}
 {{- end }}
 
-{{/*
-Create a default fully qualified app name.
-We truncate at 63 chars because some Kubernetes name fields are limited to this (by the DNS naming spec).
-If release name contains chart name it will be used as a full name.
-*/}}
 {{- define "geoserver.fullname" -}}
-{{- if .Values.fullnameOverride }}
-{{- .Values.fullnameOverride | trunc 63 | trimSuffix "-" }}
-{{- else }}
-{{- $name := default .Chart.Name .Values.nameOverride }}
-{{- if contains $name .Release.Name }}
-{{- .Release.Name | trunc 63 | trimSuffix "-" }}
-{{- else }}
-{{- printf "%s-%s" .Release.Name $name | trunc 63 | trimSuffix "-" }}
+{{- include "common.names.fullname" . }}
 {{- end }}
+
+{{- define "geoserver.chart" -}}
+{{- include "common.names.chart" . }}
 {{- end }}
+
+{{- define "geoserver.labels" -}}
+{{- include "common.labels.standard" . }}
+{{- end }}
+
+{{- define "geoserver.selectorLabels" -}}
+{{- include "common.labels.matchLabels" . }}
+{{- end }}
+
+{{- define "geoserver.serviceAccountName" -}}
+{{- include "common.names.serviceAccountName" . }}
 {{- end }}
 
 {{- define "geoserver.master.fullname" -}}
-{{ printf "%s-master" ( include "geoserver.fullname" . | trunc 56 )}}
+{{- printf "%s-master" (include "common.names.fullname" . | trunc 56) }}
 {{- end }}
 
 {{- define "geoserver.slave.fullname" -}}
-{{ printf "%s-slave" ( include "geoserver.fullname" . | trunc 57 )}}
+{{- printf "%s-slave" (include "common.names.fullname" . | trunc 57) }}
 {{- end }}
 
 {{/*
-Create chart name and version as used by the chart label.
+Imagem: tag padrão <appVersion>-java17 (as tags da imagem trazem a versão do
+Java; a tag sem sufixo é a do último build publicado, de qualquer Java).
+Parâmetros: context.
 */}}
-{{- define "geoserver.chart" -}}
-{{- printf "%s-%s" .Chart.Name .Chart.Version | replace "+" "_" | trunc 63 | trimSuffix "-" }}
+{{- define "geoserver.image" -}}
+{{- $img := deepCopy .Values.image }}
+{{- if not (or $img.tag $img.digest) }}
+{{- $_ := set $img "tag" (printf "%s-java17" .Chart.AppVersion) }}
+{{- end }}
+{{- include "common.images.image" (dict "context" . "image" $img) }}
 {{- end }}
 
 {{/*
-Common labels
+Persistência efetiva: com cluster.enabled, os PVCs de dados e de cache são
+sempre criados (o slave copia o diretório de dados do master e todos usam o
+mesmo cache do GeoWebCache), como na 1.x.
 */}}
-{{- define "geoserver.labels" -}}
-helm.sh/chart: {{ include "geoserver.chart" . }}
-{{ include "geoserver.selectorLabels" . }}
-{{- if .Chart.AppVersion }}
-app.kubernetes.io/version: {{ .Chart.AppVersion | quote }}
-{{- end }}
-app.kubernetes.io/managed-by: {{ .Release.Service }}
+{{- define "geoserver.persistence.data" -}}
+{{- $p := deepCopy .Values.persistence.data }}
+{{- if .Values.cluster.enabled }}{{- $_ := set $p "enabled" true }}{{- end }}
+{{- toYaml (omit $p "mountPath") }}
 {{- end }}
 
-{{- define "geoserver.master.labels" -}}
-{{ include "geoserver.labels" . }}
-app.kubernetes.io/component: master
-{{- end }}
-
-{{- define "geoserver.slave.labels" -}}
-{{ include "geoserver.labels" . }}
-app.kubernetes.io/component: slave
+{{- define "geoserver.persistence.cache" -}}
+{{- $p := deepCopy .Values.persistence.cache }}
+{{- if .Values.cluster.enabled }}{{- $_ := set $p "enabled" true }}{{- end }}
+{{- toYaml (omit $p "mountPath") }}
 {{- end }}
 
 {{/*
-Selector labels
-*/}}
-{{- define "geoserver.selectorLabels" -}}
-app.kubernetes.io/name: {{ include "geoserver.name" . }}
-app.kubernetes.io/instance: {{ .Release.Name }}
-{{- end }}
-
-{{- define "geoserver.master.selectorLabels" -}}
-{{ include "geoserver.selectorLabels" . }}
-app.kubernetes.io/component: master
-{{- end }}
-
-{{- define "geoserver.slave.selectorLabels" -}}
-{{ include "geoserver.selectorLabels" . }}
-app.kubernetes.io/component: slave
-{{- end }}
-
-{{/*
-Create the name of the service account to use
-*/}}
-{{- define "geoserver.serviceAccountName" -}}
-{{- if .Values.serviceAccount.create }}
-{{- default (include "geoserver.fullname" .) .Values.serviceAccount.name }}
-{{- else }}
-{{- default "default" .Values.serviceAccount.name }}
-{{- end }}
-{{- end }}
-
-{{/* PVC names */}}
-{{- define "geoserver.pvc.data.name" -}}
-{{ include "geoserver.fullname" . }}-data
-{{- end -}}
-
-{{- define "geoserver.pvc.cache.name" -}}
-{{ include "geoserver.fullname" . }}-cache
-{{- end -}}
-
-{{/*
-URLs and Context Paths
+URLs e caminhos de contexto. Sem cluster, o master atende em /geoserver; com
+cluster, o master (administração) em /geoserver-admin e os slaves (público)
+em /geoserver.
 */}}
 {{- define "geoserver.url" -}}
-{{- printf "http%s://%s" (ternary "" "s" (empty .Values.ingress.host.tlsSecretName)) .Values.ingress.host.name }}
+{{- printf "http%s://%s" (ternary "" "s" (empty .Values.ingress.host.tlsSecretName)) (tpl (toString .Values.ingress.host.name) .) }}
 {{- end -}}
 
 {{- define "geoserver.master.contextPath" -}}
@@ -113,10 +83,15 @@ URLs and Context Paths
 {{- if .Values.cluster.enabled -}}
 {{- $path := .Values.slave.config.contextPath | default "/geoserver" }}
 {{- if eq $path (include "geoserver.master.contextPath" .) -}}
-{{- fail "The master and slave contexts can't be equal" -}}
+{{- fail (printf "master.config.contextPath e slave.config.contextPath não podem ser iguais (%s)" $path) -}}
 {{- end -}}
 {{- $path }}
 {{- end -}}
+{{- end -}}
+
+{{/* Contexto público: o dos slaves com cluster, senão o do master */}}
+{{- define "geoserver.publicContextPath" -}}
+{{- if .Values.cluster.enabled }}{{ include "geoserver.slave.contextPath" . }}{{ else }}{{ include "geoserver.master.contextPath" . }}{{ end }}
 {{- end -}}
 
 {{- define "geoserver.master.proxyBaseURL" -}}
@@ -127,12 +102,255 @@ URLs and Context Paths
 {{- .Values.slave.config.proxyBaseURL | default (printf "%s%s" (include "geoserver.url" .) (include "geoserver.slave.contextPath" .)) }}
 {{- end -}}
 
-
-{{/*
-Cluster URLs
-*/}}
+{{/* Broker do JMS Cluster: o ActiveMQ do subchart, se brokerURL não for informado */}}
 {{- define "geoserver.cluster.brokerURL" -}}
 {{- if .Values.cluster.enabled -}}
-{{- .Values.cluster.brokerURL | default (printf "tcp://%s:61616" (include "activemq.fullname" .Subcharts.activemq)) }}
+{{- $port := dig "service" "openwirePort" 61616 (.Values.activemq | default dict) }}
+{{- .Values.cluster.brokerURL | default (printf "tcp://%s:%v" (include "activemq.fullname" .Subcharts.activemq) $port) }}
 {{- end -}}
 {{- end -}}
+
+{{/*
+Init container que espera a porta do broker antes do GeoServer: sem isso, um
+pod que sobe antes do ActiveMQ esgota as tentativas de registro
+(slave.config.cluster.connection.retry) e fica sem replicação até ser
+recriado. Só com o broker do subchart ou uma brokerURL tcp://, nio:// ou
+ssl://host:porta (com failover:, o próprio cliente reconecta). Parâmetros:
+context.
+*/}}
+{{- define "geoserver.cluster.waitForBroker" -}}
+{{- $root := . }}
+{{- with .Values.cluster }}
+{{- if and .enabled (not .embeddedBroker) .waitForBroker.enabled }}
+{{- $url := include "geoserver.cluster.brokerURL" $root }}
+{{- $m := regexFind "^(tcp|nio|ssl)://[^:/?]+:[0-9]+" $url }}
+{{- if $m }}
+{{- $hp := regexReplaceAll "^[a-z]+://" $m "" | splitList ":" }}
+{{- include "common.initContainers.waitFor" (dict "context" $root "name" "wait-for-broker" "host" (index $hp 0) "port" (index $hp 1 | int) "timeout" .waitForBroker.timeout) }}
+{{- end }}
+{{- end }}
+{{- end }}
+{{- end }}
+
+{{/* Nome do ConfigMap com o default.conf e o index.html do nginx (o subchart o monta por extraVolumes) */}}
+{{- define "geoserver.nginx.configMapName" -}}
+{{- printf "%s-geoserver-nginx" .Release.Name | trunc 63 | trimSuffix "-" }}
+{{- end }}
+
+{{/*
+Variáveis do GeoServer de um componente (master ou slave), lidas pelo
+entrypoint da imagem. Parâmetros: context, component.
+*/}}
+{{- define "geoserver.configData" -}}
+{{- $root := .context }}{{- $component := .component }}
+{{- $v := get $root.Values $component }}
+{{- $c := $v.config }}
+{{- $isMaster := eq $component "master" }}
+# Diretórios
+GEOSERVER_DATA_DIR: {{ $root.Values.persistence.data.mountPath | quote }}
+{{- if (include "geoserver.persistence.cache" $root | fromYaml).enabled }}
+GEOWEBCACHE_CACHE_DIR: {{ $root.Values.persistence.cache.mountPath | quote }}
+{{- end }}
+{{- with $c.jvm }}
+{{- if .JAVA_OPTS }}
+JAVA_OPTS: {{ .JAVA_OPTS | quote }}
+{{- end }}
+{{- if .CATALINA_OPTS }}
+CATALINA_OPTS: {{ .CATALINA_OPTS | quote }}
+{{- end }}
+{{- if .GEOSERVER_OPTS }}
+GEOSERVER_OPTS: {{ .GEOSERVER_OPTS | quote }}
+{{- end }}
+{{- end }}
+{{- if or $c.proxyBaseURL $root.Values.ingress.enabled }}
+# Proxy Base URL (proxyBaseURL ou, com o Ingress do chart, a URL dele)
+PROXY_BASE_URL: {{ include (printf "geoserver.%s.proxyBaseURL" $component) $root | quote }}
+{{- end }}
+GEOSERVER_CONTEXT_PATH: {{ include (printf "geoserver.%s.contextPath" $component) $root | quote }}
+GEOSERVER_CONSOLE_DISABLED: {{ $c.console.disabled | toString | lower | quote }}
+# CSRF (com o Ingress do chart, o host dele entra na whitelist)
+GEOSERVER_CSRF_DISABLED: {{ $c.csrf.disabled | toString | lower | quote }}
+{{- if not $c.csrf.disabled }}
+{{- $whitelist := $c.csrf.whitelist | default list }}
+{{- if and $root.Values.ingress.enabled $root.Values.ingress.host.name }}
+{{- $whitelist = prepend $whitelist (tpl (toString $root.Values.ingress.host.name) $root) | uniq }}
+{{- end }}
+{{- with $whitelist }}
+GEOSERVER_CSRF_WHITELIST: {{ join "," . | quote }}
+{{- end }}
+{{- end }}
+GEOSERVER_DISABLE_MARLIN: {{ $c.marlinRenderer.disabled | toString | lower | quote }}
+{{- with $c.appSchema.propertiesFile }}
+GEOSERVER_APPSCHEMA_PROPERTIES_FILE: {{ . | quote }}
+{{- end }}
+GEOSERVER_CORS_ALLOWED_ORIGINS: {{ join "," ($c.cors.allowedOrigins | default list) | quote }}
+{{- if $root.Values.cluster.enabled }}
+# JMS Cluster: o cluster.properties vem do ConfigMap montado em
+# /etc/geoserver/cluster e é copiado a cada início para este diretório
+# (o GeoServer reescreve o arquivo).
+CLUSTER_CONFIG_DIR: {{ include "geoserver.clusterConfigDir" $root | quote }}
+{{- end }}
+{{- end }}
+
+{{- define "geoserver.clusterConfigDir" -}}
+/srv/geoserver/cluster
+{{- end }}
+
+{{/* Onde a imagem lê o cluster.properties montado (CLUSTER_CONFIG_SOURCE_DIR) */}}
+{{- define "geoserver.clusterConfigSourceDir" -}}
+/etc/geoserver/cluster
+{{- end }}
+
+{{/*
+ConfigMap com o cluster.properties de um componente: o existente
+(cluster.existingConfigMap.<componente>, com tpl) ou o do chart
+(<fullname>-<componente>-cluster). Parâmetros: context, component.
+*/}}
+{{- define "geoserver.cluster.configMapName" -}}
+{{- $root := .context }}
+{{- $existing := get ($root.Values.cluster.existingConfigMap | default dict) .component }}
+{{- if $existing }}
+{{- tpl (toString $existing) $root }}
+{{- else }}
+{{- printf "%s-cluster" (include (printf "geoserver.%s.fullname" .component) $root) | trunc 63 | trimSuffix "-" }}
+{{- end }}
+{{- end }}
+
+{{/*
+cluster.properties de um componente, a partir dos values cluster.* (e
+slave.config.cluster.connection). Parâmetros: context, component.
+*/}}
+{{- define "geoserver.cluster.properties" -}}
+{{- $root := .context }}
+{{- $isMaster := eq .component "master" }}
+{{- $c := (get $root.Values .component).config }}
+{{- with $root.Values.cluster }}
+# Gerado pelo chart a partir dos values cluster.*
+toggleMaster={{ $isMaster }}
+toggleSlave={{ not $isMaster }}
+readOnly={{ ternary "disabled" (ternary "enabled" "disabled" .readOnly) $isMaster }}
+durable={{ .durable }}
+embeddedBroker={{ ternary "enabled" "disabled" .embeddedBroker }}
+brokerURL={{ if not .embeddedBroker }}{{ include "geoserver.cluster.brokerURL" $root }}{{ end }}
+topicName=VirtualTopic.geoserver
+{{- if $isMaster }}
+connection=disabled
+connection.retry=10
+connection.maxwait=500
+{{- else }}
+{{- with $c.cluster.connection }}
+connection={{ ternary "enabled" "disabled" .enabled }}
+connection.retry={{ .retry }}
+connection.maxwait={{ .maxWait }}
+{{- end }}
+{{- end }}
+xbeanURL=./broker.xml
+embeddedBrokerProperties=embedded-broker.properties
+group=geoserver-cluster
+{{- end }}
+{{- end }}
+
+{{/* ConfigMap do cluster.properties de um componente (sem existingConfigMap) */}}
+{{- define "geoserver.cluster.configMap" -}}
+{{- $root := .context }}
+{{- if and $root.Values.cluster.enabled (not (get ($root.Values.cluster.existingConfigMap | default dict) .component)) }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "geoserver.cluster.configMapName" . }}
+  labels:
+    {{- include "common.labels.standard" (dict "context" $root "component" .component) | nindent 4 }}
+data:
+  cluster.properties: |
+    {{- include "geoserver.cluster.properties" . | trim | nindent 4 }}
+{{- end }}
+{{- end }}
+
+{{/* Volume e montagem do ConfigMap do cluster.properties. Parâmetros: context, component */}}
+{{- define "geoserver.cluster.volume" -}}
+{{- if .context.Values.cluster.enabled -}}
+- name: cluster-source
+  configMap:
+    name: {{ include "geoserver.cluster.configMapName" . }}
+{{- end }}
+{{- end }}
+{{- define "geoserver.cluster.volumeMount" -}}
+{{- if .context.Values.cluster.enabled -}}
+- name: cluster-source
+  mountPath: {{ include "geoserver.clusterConfigSourceDir" .context }}
+  readOnly: true
+{{- end }}
+{{- end }}
+
+{{/*
+Diretórios graváveis da imagem com o filesystem somente leitura (padrão da
+common): emptyDir em cada um. O diretório de dados e o cache têm volumes
+próprios (PVC ou emptyDir). conf/Catalina recebe o contexto e o web.xml que o
+entrypoint gera a cada início; temp guarda o banco EPSG do GeoTools.
+*/}}
+{{- define "geoserver.writableDirs" -}}
+- name: tmp
+  mountPath: /tmp
+- name: tomcat-conf-catalina
+  mountPath: /usr/local/tomcat/conf/Catalina
+- name: tomcat-logs
+  mountPath: /usr/local/tomcat/logs
+- name: tomcat-temp
+  mountPath: /usr/local/tomcat/temp
+- name: tomcat-work
+  mountPath: /usr/local/tomcat/work
+{{- if .Values.cluster.enabled }}
+- name: cluster-config
+  mountPath: {{ include "geoserver.clusterConfigDir" . }}
+{{- end }}
+{{- end }}
+
+{{/*
+Probes padrão: index.html estático da aplicação (responde também com a
+interface desligada, não cria sessão HTTP e não consulta o catálogo). O
+Tomcat só abre a porta depois de carregar o GeoServer. Startup: até 10 min.
+Parâmetros: context, component.
+*/}}
+{{- define "geoserver.probes.defaults" -}}
+{{- $path := printf "%s/index.html" (include (printf "geoserver.%s.contextPath" .component) .context) }}
+startupProbe:
+  httpGet:
+    path: {{ $path }}
+    port: http
+  periodSeconds: 10
+  timeoutSeconds: 5
+  failureThreshold: 60
+livenessProbe:
+  httpGet:
+    path: {{ $path }}
+    port: http
+  periodSeconds: 30
+  timeoutSeconds: 5
+  failureThreshold: 3
+readinessProbe:
+  httpGet:
+    path: {{ $path }}
+    port: http
+  periodSeconds: 10
+  timeoutSeconds: 5
+  failureThreshold: 3
+{{- end }}
+
+{{/*
+Values da 1.x que mudaram de nome ou saíram: recusados com mensagem, em vez de
+ignorados em silêncio.
+*/}}
+{{- define "geoserver.validate" -}}
+{{- if hasKey .Values "pvc" }}
+{{- fail "pvc: a 2.0.0 usa persistence.data e persistence.cache (storage.className -> storageClass, storage.size -> size, storage.accessModes -> accessModes; os PVCs <fullname>-data e <fullname>-cache são mantidos). Ver o README" }}
+{{- end }}
+{{- if dig "autoscaling" "enabled" false .Values.master }}
+{{- fail "master.autoscaling: o master tem uma réplica só (grava o diretório de dados); escale os slaves (cluster.enabled e slave.autoscaling)" }}
+{{- end }}
+{{- if gt (int .Values.master.replicaCount) 1 }}
+{{- fail "master.replicaCount: o master tem no máximo uma réplica (grava o diretório de dados); escale os slaves com cluster.enabled" }}
+{{- end }}
+{{- if hasKey (.Values.nginx | default dict) "overrides" }}
+{{- fail "nginx.overrides: saiu no nginx 1.x; o chart cria o ConfigMap do nginx e o monta por nginx.extraVolumes (ver o README)" }}
+{{- end }}
+{{- end }}

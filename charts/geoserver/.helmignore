@@ -21,3 +21,11 @@
 .idea/
 *.tmproj
 .vscode/
+
+*.tar.gz
+# Arquivos locais: values por ambiente, manifestos renderizados, anotações
+values.*.yaml
+values.*.yml
+manifest*.yaml
+TODO
+notes.txt
