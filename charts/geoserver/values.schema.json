@@ -765,9 +765,8 @@
           "type": "object",
           "properties": {
             "contextPath": {
-              "description": "Vazio usa o padrão; senão, começa com / (ex.: /geoserver).",
-              "type": "string",
-              "pattern": "^(|/[^\\s]*[^/\\s])$"
+              "description": "Vazio usa o padrão; senão, /segmento[/segmento...] com letras, dígitos e . _ ~ - (ex.: /geoserver). Validado no template.",
+              "type": "string"
             },
             "jvm": {
               "type": "object",
@@ -1095,9 +1094,8 @@
           "type": "object",
           "properties": {
             "contextPath": {
-              "description": "Vazio usa o padrão; senão, começa com / (ex.: /geoserver).",
-              "type": "string",
-              "pattern": "^(|/[^\\s]*[^/\\s])$"
+              "description": "Vazio usa o padrão; senão, /segmento[/segmento...] com letras, dígitos e . _ ~ - (ex.: /geoserver). Validado no template.",
+              "type": "string"
             },
             "jvm": {
               "type": "object",

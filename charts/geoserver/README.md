@@ -144,7 +144,7 @@ Os values `master.config` e `slave.config` viram variáveis de ambiente lidas pe
 
 | Value | Variável | Padrão |
 | --- | --- | --- |
-| `contextPath` | `GEOSERVER_CONTEXT_PATH` | sem cluster `/geoserver`; com cluster, master `/geoserver-admin` e slaves `/geoserver` |
+| `contextPath` | `GEOSERVER_CONTEXT_PATH` | sem cluster `/geoserver`; com cluster, master `/geoserver-admin` e slaves `/geoserver`. Formato `/segmento[/segmento...]`, cada segmento só com letras, dígitos e `. _ ~ -`, sem barra no fim; a raiz `/`, `/ROOT` (que o Tomcat serviria na raiz), `.` e `..` são recusados. Com cluster, os dois contextos precisam ser diferentes e um não pode ficar dentro do outro (`/geoserver` e `/geoserver/admin`), porque o cookie de sessão de um iria junto para o outro; `/geoserver` e `/geoserver-admin` podem |
 | `jvm.JAVA_OPTS`, `jvm.CATALINA_OPTS`, `jvm.GEOSERVER_OPTS` | as mesmas | os da imagem (heap `-Xms2G -Xmx4G`) |
 | `proxyBaseURL` | `PROXY_BASE_URL` | a URL do Ingress do chart, se ligado |
 | `console.disabled` | `GEOSERVER_CONSOLE_DISABLED` | master `false`, slaves `true` |
@@ -266,11 +266,11 @@ Outras mudanças:
 
 O chart traz um `values.schema.json`, aplicado no `install`, no `upgrade`, no `template` e no `lint`. Ele recusa, antes de criar qualquer recurso:
 
-* tipos e valores inválidos (por exemplo `image.tag` numérico, `extraEnv` como mapa, `master.replicaCount` maior que 1, `contextPath` sem `/` inicial, `brokerURL` sem protocolo do ActiveMQ, porta fora de 1–65535);
+* tipos e valores inválidos (por exemplo `image.tag` numérico, `extraEnv` como mapa, `master.replicaCount` maior que 1, `brokerURL` sem protocolo do ActiveMQ, porta fora de 1–65535);
 * `ingress.enabled` sem `ingress.host.name`;
 * securityContext que a SCC `restricted-v2` do OpenShift/OKD (e o Pod Security `restricted`) barraria: `privileged`, `allowPrivilegeEscalation: true`, `runAsNonRoot: false`, `runAsUser: 0`, capabilities além de `NET_BIND_SERVICE`, seccomp fora de `RuntimeDefault`/`Localhost`.
 
-O template recusa também os values da 1.x que mudaram ([Atualização da 1.x](#atualização-da-1x)), contextos iguais no master e nos slaves e origens de CORS inválidas ([CORS](#cors)). Chaves que o schema não conhece são aceitas.
+O template recusa também os values da 1.x que mudaram ([Atualização da 1.x](#atualização-da-1x)), `contextPath` fora do formato, contextos iguais ou um dentro do outro no master e nos slaves e origens de CORS inválidas ([CORS](#cors)). Chaves que o schema não conhece são aceitas.
 
 ## Parâmetros
 

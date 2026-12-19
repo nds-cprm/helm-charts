@@ -361,6 +361,23 @@ do chart estiver ligado, o host dele em https e http. Parâmetros: context, comp
 {{- end }}
 
 {{- define "geoserver.validate" -}}
+{{- /*
+Contextos: o entrypoint da imagem recusa o que o Tomcat serviria noutro caminho;
+aqui a mesma regra, mais a raiz (o nginx do chart usa "/" para o index.html) e
+um contexto dentro do outro (o cookie de sessão de um iria junto para o outro).
+*/}}
+{{- $contexts := dict "master" (include "geoserver.master.contextPath" .) }}
+{{- if .Values.cluster.enabled }}{{- $_ := set $contexts "slave" (include "geoserver.slave.contextPath" .) }}{{- end }}
+{{- range $component, $path := $contexts }}
+{{- if or (not (regexMatch "^(/[A-Za-z0-9._~-]+)+$" $path)) (regexMatch "/\\.\\.?(/|$)" $path) (eq $path "/ROOT") }}
+{{- fail (printf "%s.config.contextPath: caminho inválido %q; use /segmento[/segmento...], cada segmento só com letras, dígitos e . _ ~ - (sem barra no fim, sem . ou .., e não / nem /ROOT)" $component $path) }}
+{{- end }}
+{{- end }}
+{{- if .Values.cluster.enabled }}
+{{- if or (hasPrefix (printf "%s/" $contexts.slave) $contexts.master) (hasPrefix (printf "%s/" $contexts.master) $contexts.slave) }}
+{{- fail (printf "master.config.contextPath (%s) e slave.config.contextPath (%s): um não pode ficar dentro do outro" $contexts.master $contexts.slave) }}
+{{- end }}
+{{- end }}
 {{- range $component := list "master" "slave" }}
 {{- $origins := include "geoserver.cors.origins" (dict "context" $ "component" $component) }}
 {{- if $origins }}
