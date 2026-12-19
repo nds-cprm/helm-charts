@@ -148,7 +148,7 @@ Os values `master.config` e `slave.config` viram variáveis de ambiente lidas pe
 | `jvm.JAVA_OPTS`, `jvm.CATALINA_OPTS`, `jvm.GEOSERVER_OPTS` | as mesmas | os da imagem (heap `-Xms2G -Xmx4G`) |
 | `proxyBaseURL` | `PROXY_BASE_URL` | a URL do Ingress do chart, se ligado |
 | `console.disabled` | `GEOSERVER_CONSOLE_DISABLED` | master `false`, slaves `true` |
-| `cors.allowedOrigins` | `GEOSERVER_CORS_ALLOWED_ORIGINS` | nenhuma origem |
+| `cors.allowedOrigins` | `GEOSERVER_CORS_ALLOWED_ORIGINS` | master vazio (sem CORS), slaves `"*"`; ver [CORS](#cors) |
 | `csrf.disabled`, `csrf.whitelist` | `GEOSERVER_CSRF_DISABLED`, `GEOSERVER_CSRF_WHITELIST` | proteção ligada; o host do Ingress do chart entra na whitelist |
 | `marlinRenderer.disabled` | `GEOSERVER_DISABLE_MARLIN` | `false` |
 | `appSchema.propertiesFile` | `GEOSERVER_APPSCHEMA_PROPERTIES_FILE` | |
@@ -156,6 +156,24 @@ Os values `master.config` e `slave.config` viram variáveis de ambiente lidas pe
 Outras variáveis entram por `extraEnv`/`extraEnvFrom` (na raiz, para os dois componentes, ou em `master.*`/`slave.*`).
 
 Ajuste o heap (`jvm.JAVA_OPTS`) junto com `resources.limits.memory`: o padrão da imagem (4 GiB) passa de um limite menor, e o pod é morto por falta de memória.
+
+### CORS
+
+`master.config.cors.allowedOrigins` e `slave.config.cors.allowedOrigins` (com `tpl`) aceitam:
+
+| Valor | Efeito |
+| --- | --- |
+| `["*"]` (padrão dos slaves) | qualquer site lê as respostas, sem credenciais. Para OWS público e anônimo |
+| lista de origens `http(s)://host[:porta]` | só essas origens; um pedido com `Origin` fora da lista recebe 403 do Tomcat |
+| `[]` (padrão do master) | sem filtro: o navegador bloqueia as leituras entre sites, e o servidor não recusa nada |
+
+O filtro libera `GET`, `POST`, `HEAD` e `OPTIONS` e os cabeçalhos `Content-Type`, `Accept`, `Origin` e `X-Requested-With` (POST com XML ou JSON do WFS-T, do WPS e da OGC API), e nunca libera credenciais: cookies e usuário e senha não valem em leituras de outros sites, então camadas protegidas continuam fora do alcance de outros sites mesmo com `*`.
+
+* **Master:** não use `*`; a interface e a API REST ficam nele. Com uma lista, o chart acrescenta o host do Ingress do chart (`https://` e `http://`). Outro endereço público da interface (o Ingress do nginx, um proxy externo) precisa estar na lista: atrás de TLS, o Tomcat vê a interface em `https://` como outra origem, e os formulários dela recebem 403.
+* **Slaves:** com `*`, um site externo aberto por alguém da rede interna também lê, pelo navegador dessa pessoa, o que os slaves servem sem login. Se algum slave só for acessível pela rede interna e tiver dados anônimos que não devem sair dela, use a lista de origens.
+* Sem cluster, o master também atende o OWS público: para liberar portais de outros domínios, liste-os (ou use `*` se o master não tiver a interface exposta).
+
+O template confere cada origem (`*` sozinho ou `http(s)://host[:porta]`, sem caminho nem barra no fim, como o navegador manda) e recusa valores fora desse formato.
 
 ### Probes
 
@@ -236,6 +254,7 @@ A 2.0.0 mantém os nomes dos recursos (`<fullname>-master`, `<fullname>-slave`, 
 
 Outras mudanças:
 
+* CORS: as origens precisam ter esquema (`https://geoportal.exemplo.gov.br`, não `geoportal.exemplo.gov.br`; na 1.x, a forma sem esquema nunca casava com a origem que o navegador manda). A lista vazia deixa de recusar todo pedido de outro site (agora não há filtro), e os slaves passam a `*` por padrão. Ver [CORS](#cors).
 * O `cluster.properties` passa a vir de um ConfigMap (gerado pelos values ou existente) a cada início; o que estava em `<dados>/cluster` no PVC deixa de ser usado. A imagem nova não lê mais as variáveis `CLUSTER_CONFIG_*` (só `CLUSTER_CONFIG_DIR`): se elas aparecerem em `extraEnv`, o log avisa que foram ignoradas.
 * `config.proxyBaseURL` passa a valer também sem o Ingress do chart (a 1.x só o aplicava com `ingress.enabled`), e o host do Ingress entra de fato na whitelist de CSRF.
 * As portas dos Services passaram a se chamar `http` (antes `tcp-8080`) e encaminham para a porta nomeada do container.
@@ -251,7 +270,7 @@ O chart traz um `values.schema.json`, aplicado no `install`, no `upgrade`, no `t
 * `ingress.enabled` sem `ingress.host.name`;
 * securityContext que a SCC `restricted-v2` do OpenShift/OKD (e o Pod Security `restricted`) barraria: `privileged`, `allowPrivilegeEscalation: true`, `runAsNonRoot: false`, `runAsUser: 0`, capabilities além de `NET_BIND_SERVICE`, seccomp fora de `RuntimeDefault`/`Localhost`.
 
-O template recusa também os values da 1.x que mudaram ([Atualização da 1.x](#atualização-da-1x)) e contextos iguais no master e nos slaves. Chaves que o schema não conhece são aceitas.
+O template recusa também os values da 1.x que mudaram ([Atualização da 1.x](#atualização-da-1x)), contextos iguais no master e nos slaves e origens de CORS inválidas ([CORS](#cors)). Chaves que o schema não conhece são aceitas.
 
 ## Parâmetros
 

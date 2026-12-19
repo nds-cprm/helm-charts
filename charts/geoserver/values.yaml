@@ -207,6 +207,11 @@ master:
     proxyBaseURL: ""
     console:
       disabled: false
+    # CORS: "*" (qualquer site lê, sem credenciais), lista de origens
+    # (http(s)://host[:porta]) ou vazio (sem filtro: o navegador bloqueia as
+    # leituras entre sites). Com uma lista, o host do Ingress do chart entra
+    # sozinho; outro endereço público da interface precisa estar na lista,
+    # senão os formulários dela recebem 403 atrás de TLS. Ver o README.
     cors:
       allowedOrigins: []
     csrf:
@@ -280,8 +285,10 @@ slave:
     proxyBaseURL: ""
     console:
       disabled: true
+    # CORS dos slaves (só OWS público e anônimo): "*" por padrão.
     cors:
-      allowedOrigins: []
+      allowedOrigins:
+        - "*"
     csrf:
       disabled: false
       whitelist: []

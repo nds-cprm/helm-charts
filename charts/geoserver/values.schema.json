@@ -801,7 +801,8 @@
                 "allowedOrigins": {
                   "type": "array",
                   "items": {
-                    "type": "string"
+                    "type": "string",
+                    "description": "\"*\" ou http(s)://host[:porta], sem caminho nem barra no fim (aceita tpl; conferido no template)"
                   }
                 }
               }
@@ -1130,7 +1131,8 @@
                 "allowedOrigins": {
                   "type": "array",
                   "items": {
-                    "type": "string"
+                    "type": "string",
+                    "description": "\"*\" ou http(s)://host[:porta], sem caminho nem barra no fim (aceita tpl; conferido no template)"
                   }
                 }
               }

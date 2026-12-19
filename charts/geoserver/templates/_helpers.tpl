@@ -183,7 +183,9 @@ GEOSERVER_DISABLE_MARLIN: {{ $c.marlinRenderer.disabled | toString | lower | quo
 {{- with $c.appSchema.propertiesFile }}
 GEOSERVER_APPSCHEMA_PROPERTIES_FILE: {{ . | quote }}
 {{- end }}
-GEOSERVER_CORS_ALLOWED_ORIGINS: {{ join "," ($c.cors.allowedOrigins | default list) | quote }}
+# CORS: "*", lista de origens ou vazio (sem filtro). Com uma lista e o Ingress
+# do chart, o host dele entra (http e https), para a interface atrás de TLS.
+GEOSERVER_CORS_ALLOWED_ORIGINS: {{ include "geoserver.cors.origins" (dict "context" $root "component" $component) | quote }}
 {{- if $root.Values.cluster.enabled }}
 # JMS Cluster: o cluster.properties vem do ConfigMap montado em
 # /etc/geoserver/cluster e é copiado a cada início para este diretório
@@ -340,7 +342,39 @@ readinessProbe:
 Values da 1.x que mudaram de nome ou saíram: recusados com mensagem, em vez de
 ignorados em silêncio.
 */}}
+{{/*
+Origens do CORS de um componente, separadas por vírgula: os valores de
+config.cors.allowedOrigins (com tpl) e, se houver uma lista sem "*" e o Ingress
+do chart estiver ligado, o host dele em https e http. Parâmetros: context, component.
+*/}}
+{{- define "geoserver.cors.origins" -}}
+{{- $root := .context }}
+{{- $origins := list }}
+{{- range ((get $root.Values .component).config.cors.allowedOrigins | default list) }}
+{{- $origins = append $origins (tpl (toString .) $root | trim) }}
+{{- end }}
+{{- if and $origins (not (has "*" $origins)) $root.Values.ingress.enabled $root.Values.ingress.host.name }}
+{{- $host := tpl (toString $root.Values.ingress.host.name) $root }}
+{{- $origins = concat $origins (list (printf "https://%s" $host) (printf "http://%s" $host)) }}
+{{- end }}
+{{- join "," ($origins | uniq) }}
+{{- end }}
+
 {{- define "geoserver.validate" -}}
+{{- range $component := list "master" "slave" }}
+{{- $origins := include "geoserver.cors.origins" (dict "context" $ "component" $component) }}
+{{- if $origins }}
+{{- $list := splitList "," $origins }}
+{{- if and (has "*" $list) (gt (len $list) 1) }}
+{{- fail (printf "%s.config.cors.allowedOrigins: \"*\" não se combina com outras origens (%s)" $component $origins) }}
+{{- end }}
+{{- range $list }}
+{{- if not (or (eq . "*") (regexMatch "^https?://[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?(:[0-9]{1,5})?$" .)) }}
+{{- fail (printf "%s.config.cors.allowedOrigins: origem inválida %q; use \"*\" ou http(s)://host[:porta], sem caminho nem barra no fim (o navegador manda a origem assim)" $component .) }}
+{{- end }}
+{{- end }}
+{{- end }}
+{{- end }}
 {{- if hasKey .Values "pvc" }}
 {{- fail "pvc: a 2.0.0 usa persistence.data e persistence.cache (storage.className -> storageClass, storage.size -> size, storage.accessModes -> accessModes; os PVCs <fullname>-data e <fullname>-cache são mantidos). Ver o README" }}
 {{- end }}
